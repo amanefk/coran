@@ -1,0 +1,21 @@
+# Mon Coran
+
+Web app installable (PWA) pour lire le Coran en arabe et en français, avec la récitation audio.
+
+**Installation sur iPhone :** ouvrir https://amanefk.github.io/coran/ dans Safari, puis Partager → « Sur l'écran d'accueil ».
+
+## Fonctionnalités
+- Texte arabe (Hafs), traduction de Hamidullah, phonétique activable
+- Navigation par sourate, juz et hizb (quarts), recherche dans la traduction ou par référence (`2:255`)
+- Audio : écoute d'un seul verset ou des versets à la suite, 5 récitateurs, téléchargement par sourate pour l'écoute hors ligne
+- Reprise automatique, favoris, notes, progression du khatm
+- Thème clair, sombre ou automatique, taille du texte arabe et du français réglable séparément
+- Export et import des données (favoris, notes, progression)
+
+## Sources
+- Texte, traduction et phonétique : [fawazahmed0/quran-api](https://github.com/fawazahmed0/quran-api) (Tanzil, Complexe du Roi Fahd)
+- Audio : [everyayah.com](https://everyayah.com), avec repli sur cdn.islamic.network
+- Polices : Amiri Quran, Lora, Quicksand (Fontsource, licence OFL)
+
+## Mise à jour
+Après une modification, augmenter `VERSION` dans `sw.js` pour que les téléphones récupèrent la nouvelle version.
