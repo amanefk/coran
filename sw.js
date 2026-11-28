@@ -1,5 +1,5 @@
 // Service worker : met tout le texte en cache pour une lecture hors ligne.
-const VERSION = 'coran-v4';
+const VERSION = 'coran-v5';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'data/meta.json', 'data/fr.json', 'fonts/amiri-quran.woff2', 'fonts/lora-latin-400-italic.woff2', 'fonts/lora-latin-400-normal.woff2', 'fonts/lora-latin-500-italic.woff2', 'fonts/lora-latin-500-normal.woff2', 'fonts/quicksand-latin-500-normal.woff2', 'fonts/quicksand-latin-600-normal.woff2', 'fonts/quicksand-latin-700-normal.woff2', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png'];
 const SURAHS = Array.from({length: 114}, (_, i) => `data/s/${i + 1}.json`);
 

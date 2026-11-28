@@ -41,7 +41,8 @@ const RECITERS = {
   basit:    { name: 'Abdul Basit (murattal)',     ea: 'Abdul_Basit_Murattal_192kbps',    inet: 'ar.abdulbasitmurattal' },
   sudais:   { name: 'Abdurrahman As-Sudais',      ea: 'Abdurrahmaan_As-Sudais_192kbps',  inet: 'ar.abdurrahmaansudais' },
   husary:   { name: 'Mahmoud Khalil Al-Husary',   ea: 'Husary_128kbps',                  inet: 'ar.husary' },
-  minshawi: { name: 'Mohamed Siddiq Al-Minshawi', ea: 'Minshawy_Murattal_128kbps',       inet: 'ar.minshawi' }
+  minshawi: { name: 'Mohamed Siddiq Al-Minshawi', ea: 'Minshawy_Murattal_128kbps',       inet: 'ar.minshawi' },
+  dosari:   { name: 'Yasser Al-Dosari',           ea: 'Yasser_Ad-Dussary_128kbps',       inet: null }
 };
 const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(s)}${pad3(v)}.mp3`;
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
@@ -49,6 +50,7 @@ const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITE
 /* ---------- état ---------- */
 const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, trans: true, reciter: 'alafasy', chain: true };
 let S = Object.assign({}, DEF, store.get('settings', {}));
+if (!RECITERS[S.reciter]) S.reciter = DEF.reciter;
 let favs = store.get('favs', {});      // "s:v" -> timestamp
 let notes = store.get('notes', {});    // "s:v" -> {t, d}
 let last = store.get('last', null);    // {s, v}
@@ -135,7 +137,7 @@ const isDownloaded = async (r, s) => !!(await idb('surahs', 'readonly', st => st
 
 let dlState = null; // {s, r, done, total}
 async function fetchClip(r, s, v) {
-  for (const u of [urlEA(r, s, v), urlIN(r, s, v)]) {
+  for (const u of [urlEA(r, s, v), RECITERS[r].inet && urlIN(r, s, v)].filter(Boolean)) {
     try { const res = await fetch(u, { mode: 'cors' }); if (res.ok) return await res.blob(); } catch {}
   }
   throw new Error('fetch');
