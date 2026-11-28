@@ -37,13 +37,15 @@ const fmtBytes = b => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') +
 
 /* ---------- récitateurs ---------- */
 const RECITERS = {
-  alafasy:  { name: 'Mishary Rashid Alafasy',     ea: 'Alafasy_128kbps',                 inet: 'ar.alafasy' },
-  basit:    { name: 'Abdul Basit (murattal)',     ea: 'Abdul_Basit_Murattal_192kbps',    inet: 'ar.abdulbasitmurattal' },
-  sudais:   { name: 'Abdurrahman As-Sudais',      ea: 'Abdurrahmaan_As-Sudais_192kbps',  inet: 'ar.abdurrahmaansudais' },
-  husary:   { name: 'Mahmoud Khalil Al-Husary',   ea: 'Husary_128kbps',                  inet: 'ar.husary' },
-  minshawi: { name: 'Mohamed Siddiq Al-Minshawi', ea: 'Minshawy_Murattal_128kbps',       inet: 'ar.minshawi' },
-  dosari:   { name: 'Yasser Al-Dosari',           ea: 'Yasser_Ad-Dussary_128kbps',       inet: null }
+  alafasy:  { name: 'Mishary Rashid Alafasy',     ea: 'Alafasy_128kbps',                 inet: 'ar.alafasy' , qdc: /afasy/i },
+  basit:    { name: 'Abdul Basit (murattal)',     ea: 'Abdul_Basit_Murattal_192kbps',    inet: 'ar.abdulbasitmurattal' , qdc: /bas[ei]t/i },
+  sudais:   { name: 'Abdurrahman As-Sudais',      ea: 'Abdurrahmaan_As-Sudais_192kbps',  inet: 'ar.abdurrahmaansudais' , qdc: /sudais/i },
+  husary:   { name: 'Mahmoud Khalil Al-Husary',   ea: 'Husary_128kbps',                  inet: 'ar.husary' , qdc: /husa?ry|husari/i },
+  minshawi: { name: 'Mohamed Siddiq Al-Minshawi', ea: 'Minshawy_Murattal_128kbps',       inet: 'ar.minshawi' , qdc: /minsh?aw/i },
+  dosari:   { name: 'Yasser Al-Dosari',           ea: 'Yasser_Ad-Dussary_128kbps',       inet: null , qdc: /dos+ar|dus+ar|daws?ar/i }
 };
+// récitateur seulement disponible en sourate complète (affiché s'il existe sur Quran.com)
+RECITERS.idris = { name: 'Ibrahim Idris', ea: null, inet: null, qdc: /ibrahim\s+idris|ibi\s+idris/i, onlyFull: true };
 const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(s)}${pad3(v)}.mp3`;
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
 
@@ -107,8 +109,11 @@ function toast(msg) {
 let dbp;
 function db() {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('coran-audio', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('clips'); r.result.createObjectStore('surahs'); };
+    const r = indexedDB.open('coran-audio', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      for (const n of ['clips', 'surahs', 'full']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n);
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
   return dbp;
@@ -123,6 +128,7 @@ async function idb(store, mode, fn) {
   });
 }
 const clipGet = (r, s, v) => idb('clips', 'readonly', st => st.get(`${r}/${s}/${v}`)).catch(() => null);
+const fullGet = (r, s) => idb('full', 'readonly', st => st.get(`${r}/${s}`)).catch(() => null);
 async function downloadedList() {
   try {
     const d = await db();
@@ -135,9 +141,42 @@ async function downloadedList() {
 }
 const isDownloaded = async (r, s) => !!(await idb('surahs', 'readonly', st => st.get(`${r}/${s}`)).catch(() => null));
 
+/* ---------- sourates complètes (Quran.com) : audio d'un seul tenant + minutage des versets ---------- */
+const QDC = 'https://api.qurancdn.com/api/qdc/audio/reciters';
+let qdcMap = store.get('qdcmap', null), qdcP = null;
+function qdcResolve() {
+  if (qdcMap) return Promise.resolve(qdcMap);
+  if (!qdcP) qdcP = fetch(QDC).then(r => r.json()).then(j => {
+    const list = j.reciters || [], map = {};
+    for (const [k, rc] of Object.entries(RECITERS)) {
+      const cand = list.filter(x => rc.qdc.test(`${x.name} ${x.translated_name?.name || ''}`));
+      const pick = cand.find(x => /murattal/i.test(JSON.stringify(x)) && !/mujawwad|muallim|teach/i.test(JSON.stringify(x))) || cand[0];
+      if (pick) map[k] = pick.id;
+    }
+    qdcMap = map; store.set('qdcmap', map); return map;
+  }).catch(() => { qdcP = null; return {}; });
+  return qdcP;
+}
+const fullMem = new Map();
+async function fullInfo(r, s) {
+  const k = `${r}/${s}`;
+  if (fullMem.has(k)) return fullMem.get(k);
+  const saved = await fullGet(r, s);
+  if (saved) { const o = { url: URL.createObjectURL(saved.blob), tim: saved.tim, local: true }; fullMem.set(k, o); return o; }
+  const map = await qdcResolve(); if (map[r] == null) return null;
+  try {
+    const j = await (await fetch(`${QDC}/${map[r]}/audio_files?chapter=${s}&segments=true`)).json();
+    const af = (j.audio_files || [])[0];
+    const vt = af && af.verse_timings;
+    if (!af || !vt || vt.length !== SUR[s - 1].v) return null;
+    const o = { url: af.audio_url, tim: vt.map(t => [t.timestamp_from / 1000, t.timestamp_to / 1000]) };
+    fullMem.set(k, o); return o;
+  } catch { return null; }
+}
+
 let dlState = null; // {s, r, done, total}
 async function fetchClip(r, s, v) {
-  for (const u of [urlEA(r, s, v), RECITERS[r].inet && urlIN(r, s, v)].filter(Boolean)) {
+  for (const u of [RECITERS[r].ea && urlEA(r, s, v), RECITERS[r].inet && urlIN(r, s, v)].filter(Boolean)) {
     try { const res = await fetch(u, { mode: 'cors' }); if (res.ok) return await res.blob(); } catch {}
   }
   throw new Error('fetch');
@@ -145,6 +184,24 @@ async function fetchClip(r, s, v) {
 async function downloadSurah(s) {
   if (dlState) return toast('Un téléchargement est déjà en cours');
   const r = S.reciter, n = SUR[s - 1].v;
+  dlState = { s, r, done: 0, total: 1 }; refreshDl();
+  // 1) sourate complète (lecture fluide hors ligne)
+  try {
+    const info = await fullInfo(r, s);
+    if (info && !info.local) {
+      dlState.label = '…'; refreshDl();
+      const res = await fetch(info.url, { mode: 'cors' });
+      if (!res.ok) throw 0;
+      const blob = await res.blob();
+      await idb('full', 'readwrite', st => st.put({ blob, tim: info.tim }, `${r}/${s}`));
+      await idb('surahs', 'readwrite', st => st.put({ bytes: blob.size, d: Date.now(), kind: 'full' }, `${r}/${s}`));
+      fullMem.delete(`${r}/${s}`);
+      dlState = null; toast('Audio disponible hors ligne'); try { navigator.storage?.persist?.(); } catch {}
+      return refreshDl();
+    }
+  } catch {}
+  // 2) repli : un fichier par verset
+  if (!RECITERS[r].ea) { dlState = null; refreshDl(); return toast('Téléchargement impossible pour ce récitateur'); }
   dlState = { s, r, done: 0, total: n }; refreshDl();
   let bytes = 0, failed = 0, next = 1;
   const worker = async () => {
@@ -162,19 +219,21 @@ async function downloadSurah(s) {
   await Promise.all([worker(), worker(), worker(), worker()]);
   dlState = null;
   if (failed) { toast(`Échec pour ${failed} verset(s). Vérifie ta connexion et réessaie.`); }
-  else { await idb('surahs', 'readwrite', st => st.put({ bytes, d: Date.now() }, `${r}/${s}`)); toast('Audio disponible hors ligne'); }
+  else { await idb('surahs', 'readwrite', st => st.put({ bytes, d: Date.now(), kind: 'clips' }, `${r}/${s}`)); toast('Audio disponible hors ligne'); }
   try { navigator.storage?.persist?.(); } catch {}
   refreshDl();
 }
 async function deleteDownload(r, s) {
   const n = SUR[s - 1].v;
   await idb('clips', 'readwrite', st => { for (let v = 1; v <= n; v++) st.delete(`${r}/${s}/${v}`); });
+  await idb('full', 'readwrite', st => st.delete(`${r}/${s}`));
   await idb('surahs', 'readwrite', st => st.delete(`${r}/${s}`));
+  const m = fullMem.get(`${r}/${s}`); if (m?.local) URL.revokeObjectURL(m.url); fullMem.delete(`${r}/${s}`);
 }
 async function refreshDl() {
   const b = $('#dlbtn'); if (!b) return;
   const s = +b.dataset.s;
-  if (dlState && dlState.s === s) { b.innerHTML = `${ic('dl')} ${dlState.done}/${dlState.total}`; b.disabled = true; return; }
+  if (dlState && dlState.s === s) { b.innerHTML = `${ic('dl')} ${dlState.total > 1 ? dlState.done + '/' + dlState.total : 'Téléchargement…'}`; b.disabled = true; return; }
   b.disabled = false;
   b.innerHTML = (await isDownloaded(S.reciter, s)) ? `${ic('check')} Audio hors ligne` : `${ic('dl')} Télécharger l'audio`;
 }
@@ -193,32 +252,94 @@ document.addEventListener('pointerdown', () => {
   if (unlocked) return; unlocked = true;
   if (!audio.src) { audio.src = SILENT; audio.play().then(() => audio.pause()).catch(() => { unlocked = false; }); }
 }, true);
-const P = { s: 0, v: 0, chain: true, on: false, url: null };
-async function srcFor(s, v) {
-  const b = await clipGet(S.reciter, s, v);
-  if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
-  if (b) { P.url = URL.createObjectURL(b); return P.url; }
-  return urlEA(S.reciter, s, v);
+
+// mode 'full' = fichier de la sourate entière + minutage ; mode 'verse' = un fichier par verset
+const P = { s: 0, v: 0, chain: true, on: false, url: null, mode: 'verse', tim: null, src: '', endAt: null };
+let tick = null;
+function setSrc(url) {
+  return new Promise(res => {
+    if (P.src === url && audio.readyState >= 1) return res();
+    P.src = url; audio.src = url;
+    let done = false;
+    const ok = () => { if (done) return; done = true; audio.removeEventListener('loadedmetadata', ok); res(); };
+    audio.addEventListener('loadedmetadata', ok);
+    setTimeout(ok, 10000);
+  });
+}
+async function playFull(s, v, info, endAt) {
+  P.mode = 'full'; P.tim = info.tim; P.endAt = endAt;
+  await setSrc(info.url);
+  if (P.s !== s || P.v !== v) return;
+  try { audio.currentTime = info.tim[v - 1][0]; } catch {}
+  await audio.play();
 }
 async function playVerse(s, v, chain) {
   P.s = s; P.v = v; P.chain = chain; P.on = true;
-  audio.src = await srcFor(s, v);
-  try { await audio.play(); } catch (e) { if (e.name === 'NotAllowedError') toast('Touche à nouveau le bouton pour lancer la lecture'); }
   highlight(); renderPlayer(); mediaSession();
-  if (P.chain && v < SUR[s - 1].v) { const pre = new Audio(); pre.preload = 'auto'; clipGet(S.reciter, s, v + 1).then(b => { if (!b) pre.src = urlEA(S.reciter, s, v + 1); }); }
+  const r = S.reciter;
+  try {
+    // écoute continue : sourate complète, sans coupure entre les versets
+    const info = (chain || !RECITERS[r].ea) ? await fullInfo(r, s) : (await fullGet(r, s) ? await fullInfo(r, s) : null);
+    if (info) return await playFull(s, v, info, chain ? null : info.tim[v - 1][1]);
+    // sinon : fichier du verset seul
+    P.mode = 'verse'; P.tim = null; P.endAt = null;
+    if (!RECITERS[r].ea) throw new Error('none');
+    const b = await clipGet(r, s, v);
+    if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
+    let url = urlEA(r, s, v);
+    if (b) { P.url = URL.createObjectURL(b); url = P.url; }
+    await setSrc(url);
+    if (P.s !== s || P.v !== v) return;
+    await audio.play();
+  } catch (e) {
+    if (e && e.name === 'NotAllowedError') toast('Touche à nouveau le bouton pour lancer la lecture');
+    else if (e && e.name !== 'AbortError') { toast(navigator.onLine ? 'Audio indisponible' : 'Hors ligne : télécharge l’audio de la sourate'); P.on = false; renderPlayer(); highlight(); }
+  }
 }
 function stopAudio() { audio.pause(); P.on = false; highlight(); renderPlayer(); }
+function onTick() {
+  if (P.mode !== 'full' || !P.on || !P.tim || audio.paused) return;
+  const t = audio.currentTime, tim = P.tim;
+  if (P.endAt != null && t >= P.endAt - 0.03) { audio.pause(); markRead(G(P.s, P.v)); P.on = false; highlight(); renderPlayer(); return; }
+  let i = P.v - 1;
+  while (i < tim.length - 1 && t >= tim[i][1]) i++;
+  while (i > 0 && t < tim[i][0]) i--;
+  if (i + 1 !== P.v) {
+    if (!P.chain) { audio.pause(); markRead(G(P.s, P.v)); P.on = false; highlight(); renderPlayer(); return; }
+    if (i + 1 > P.v) markRead(G(P.s, P.v));
+    P.v = i + 1; highlight(); renderPlayer(); mediaSession();
+  }
+}
+audio.addEventListener('playing', () => { clearInterval(tick); tick = setInterval(onTick, 60); });
+audio.addEventListener('pause', () => clearInterval(tick));
 audio.addEventListener('ended', () => {
+  clearInterval(tick);
   if (!P.on || !P.s) return;
   markRead(G(P.s, P.v));
-  if (P.chain && P.v < SUR[P.s - 1].v) playVerse(P.s, P.v + 1, true);
-  else { P.on = false; audio.pause(); highlight(); renderPlayer(); }
+  if (P.mode === 'verse' && P.chain && P.v < SUR[P.s - 1].v) playVerse(P.s, P.v + 1, true);
+  else { P.on = false; highlight(); renderPlayer(); }
 });
 audio.addEventListener('error', () => {
-  if (!P.on) return;
-  toast(navigator.onLine ? 'Audio introuvable pour ce verset' : 'Hors ligne : télécharge l’audio de la sourate pour l’écouter');
+  if (!P.on || audio.src === SILENT) return;
+  // la sourate complète ne charge pas : on repasse au verset par verset
+  if (P.mode === 'full' && !fullMem.get(`${S.reciter}/${P.s}`)?.local && RECITERS[S.reciter].ea) {
+    fullMem.set(`${S.reciter}/${P.s}`, null);
+    P.mode = 'verse'; const { s, v, chain } = P; P.src = '';
+    return playVerseClip(s, v, chain);
+  }
+  toast(navigator.onLine ? 'Audio introuvable' : 'Hors ligne : télécharge l’audio de la sourate pour l’écouter');
   P.on = false; renderPlayer(); highlight();
 });
+async function playVerseClip(s, v, chain) {
+  P.s = s; P.v = v; P.chain = chain; P.on = true; P.mode = 'verse'; P.tim = null; P.endAt = null;
+  const b = await clipGet(S.reciter, s, v);
+  if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
+  let url = urlEA(S.reciter, s, v);
+  if (b) { P.url = URL.createObjectURL(b); url = P.url; }
+  await setSrc(url);
+  audio.play().catch(() => {});
+  highlight(); renderPlayer();
+}
 audio.addEventListener('play', renderPlayer);
 audio.addEventListener('pause', renderPlayer);
 function highlight() {
@@ -241,7 +362,14 @@ function mediaSession() {
 }
 function step(d) {
   const v = P.v + d;
-  if (v >= 1 && v <= SUR[P.s - 1].v) playVerse(P.s, v, P.chain);
+  if (v < 1 || v > SUR[P.s - 1].v) return;
+  if (P.mode === 'full' && P.tim) {
+    P.v = v; P.on = true;
+    if (P.endAt != null) P.endAt = P.tim[v - 1][1];
+    try { audio.currentTime = P.tim[v - 1][0]; } catch {}
+    if (audio.paused) audio.play().catch(() => {});
+    highlight(); renderPlayer(); mediaSession();
+  } else playVerse(P.s, v, P.chain);
 }
 function renderPlayer() {
   const el = $('#player');
@@ -514,7 +642,7 @@ async function renderSettings() {
     </div>
     <div class="sec">Récitateur</div>
     <div class="card set"><div role="radiogroup">
-      ${Object.entries(RECITERS).map(([k, r]) => `<button class="rad" role="radio" data-rec="${k}" aria-checked="${S.reciter === k}"><i></i>${esc(r.name)}</button>`).join('')}
+      ${Object.entries(RECITERS).filter(([k, r]) => !r.onlyFull || (qdcMap && qdcMap[k] != null)).map(([k, r]) => `<button class="rad" role="radio" data-rec="${k}" aria-checked="${S.reciter === k}"><i></i>${esc(r.name)}</button>`).join('')}
     </div></div>
     <div class="sec">Audio téléchargé</div>
     <div class="card set"><div id="dls"><span class="muted">Chargement…</span></div></div>
@@ -535,6 +663,7 @@ async function renderSettings() {
     </div></div>
   </main>`;
   renderDls();
+  if (!qdcMap) qdcResolve().then(m => { if (m.idris != null && cur.view === 'settings') renderSettings(); });
 }
 async function renderDls() {
   const el = $('#dls'); if (!el) return;
