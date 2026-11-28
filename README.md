@@ -1,4 +1,4 @@
-# Mon Coran
+# Coran
 
 Web app installable (PWA) pour lire le Coran en arabe et en français, avec la récitation audio.
 

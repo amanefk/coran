@@ -26,6 +26,8 @@ const ICONS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
   more: '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.7-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -44,7 +46,7 @@ const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
 
 /* ---------- état ---------- */
-const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, reciter: 'alafasy', chain: true };
+const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, trans: true, reciter: 'alafasy', chain: true };
 let S = Object.assign({}, DEF, store.get('settings', {}));
 let favs = store.get('favs', {});      // "s:v" -> timestamp
 let notes = store.get('notes', {});    // "s:v" -> {t, d}
@@ -226,7 +228,7 @@ function mediaSession() {
   if (!('mediaSession' in navigator)) return;
   const su = SUR[P.s - 1];
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: `${su.name} · verset ${P.v}`, artist: RECITERS[S.reciter].name, album: 'Mon Coran',
+    navigator.mediaSession.metadata = new MediaMetadata({ title: `${su.name} · verset ${P.v}`, artist: RECITERS[S.reciter].name, album: 'Coran',
       artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     navigator.mediaSession.setActionHandler('play', () => audio.play());
     navigator.mediaSession.setActionHandler('pause', () => audio.pause());
@@ -287,7 +289,7 @@ function renderHome() {
   const ls = last && SUR[last.s - 1];
   $('#app').innerHTML = `
   <header class="top zel"><div class="row">
-    <h1>Mon Coran<small>${khatms ? `Khatm n°${khatms + 1} en cours` : 'Lecture et récitation'}</small></h1>
+    <h1>Coran<small>${khatms ? `Khatm n°${khatms + 1} en cours` : 'Lecture et récitation'}</small></h1>
     <button class="ibtn" data-a="search" aria-label="Rechercher">${ic('search')}</button>
     <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
   </div></header>
@@ -345,7 +347,7 @@ function renderTab() {
     Promise.all(keys.map(async k => { const [s, v] = k.split(':').map(Number); const d = await loadSurah(s); return { k, s, v, t: d[v - 1] }; })).then(rows => {
       const kl = $('#kl'); if (!kl) return;
       kl.innerHTML = rows.map(r => `<button class="res" data-go="s/${r.s}/${r.v}"><b>${esc(SUR[r.s - 1].name)} · ${r.v}</b>
-        ${isF ? `<p>${esc(r.t[2])}</p>` : `<p style="white-space:pre-wrap">${esc(notes[r.k].t)}</p><p class="muted" style="font-size:13px">${esc(r.t[2].slice(0, 120))}${r.t[2].length > 120 ? '…' : ''}</p>`}</button>`).join('');
+        ${isF ? `<p>${esc(r.t[3])}</p>` : `<p style="white-space:pre-wrap">${esc(notes[r.k].t)}</p><p class="muted" style="font-size:13px">${esc(r.t[3].slice(0, 120))}${r.t[3].length > 120 ? '…' : ''}</p>`}</button>`).join('');
     });
   }
 }
@@ -363,7 +365,7 @@ async function renderReader(s, v) {
     <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
   </div></header>
   <main>
-    <div class="ar-title" style="text-align:center;font-family:'Amiri Quran',serif;font-size:34px;color:var(--green);line-height:1.6" lang="ar">${esc(su.ar)}</div>
+    <div class="stitle" lang="ar">${esc(su.ar)}</div>
     <div class="sinfo"><span class="pill">${su.v} versets</span><span class="pill">${su.rev}</span>
       <button class="pill" id="dlbtn" data-s="${s}" data-a="dl">${ic('dl')} Télécharger l'audio</button></div>
     ${s !== 1 && s !== 9 ? `<div class="bism" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>` : ''}
@@ -385,15 +387,24 @@ async function renderReader(s, v) {
   }
 }
 function verseHTML(s, v, t) {
-  const k = s + ':' + v, n = notes[k];
+  const k = s + ':' + v, n = notes[k], [aw, map, trFull, fr] = t;
+  // index du segment phonétique pour chaque mot arabe (un mot vide partage le segment précédent)
+  let last = 0;
+  const ti = aw.map((_, i) => (map[i] ? (last = i) : last));
+  const arH = aw.map((w, i) => `<span class="w" data-i="${i}" data-t="${ti[i]}">${esc(w)}</span>`).join(' ');
+  const trH = map.length ? map.map((c, i) => c ? `<span class="tw" data-t="${i}">${esc(c)}</span>` : '').filter(Boolean).join(' ') : esc(trFull);
+  const eye = (what, label) => `<button class="eye" data-a="hide-${what}" aria-label="Masquer ${label}">${ic('eyeOff')}</button>`;
+  const show = (what, label) => `<button class="pill show" data-a="show-${what}">${ic('eye')} ${label}</button>`;
   return `<article class="ayah" id="a${v}" data-v="${v}">
-    <div class="ayah-top"><span class="star"><span>${v}</span></span><span class="sp"></span>
+    <div class="ayah-top"><span class="star"><span>${v}</span></span>
+      ${S.translit ? '' : show('tr', 'Phonétique')}${S.trans ? '' : show('fr', 'Traduction')}<span class="sp"></span>
       ${favs[k] ? `<span class="flag" title="Favori">${ic('heartF')}</span>` : ''}
       ${n ? `<span class="flag" title="Note">${ic('note')}</span>` : ''}
       <button class="ibtn" data-a="verse" aria-label="Actions du verset ${v}">${ic('more')}</button></div>
-    <p class="ar" lang="ar">${esc(t[0])}</p>
-    ${S.translit ? `<p class="tr">${esc(t[1])}</p>` : ''}
-    <p class="fr">${esc(t[2])}</p>
+    <p class="ar" lang="ar">${arH}</p>
+    <div class="wtip" hidden></div>
+    ${S.translit ? `<p class="tr"><span>${trH}</span>${eye('tr', 'la phonétique')}</p>` : ''}
+    ${S.trans ? `<p class="fr"><span>${esc(fr)}</span>${eye('fr', 'la traduction')}</p>` : ''}
     ${n ? `<div class="note"><b>Ma note</b>${esc(n.t)}</div>` : ''}
   </article>`;
 }
@@ -424,6 +435,27 @@ function topVerse() {
   const els = document.querySelectorAll('.ayah');
   for (const e of els) if (e.getBoundingClientRect().bottom > 90) return +e.dataset.v;
   return 1;
+}
+
+function rerenderVerses() {
+  const s = cur.s, d = cache.get(s); if (!d || !$('#ayahs')) return;
+  if (io) io.disconnect();
+  $('#ayahs').innerHTML = d.map((t, i) => verseHTML(s, i + 1, t)).join('');
+  observe(s); highlight();
+}
+function wordTap(w) {
+  const card = w.closest('.ayah'), on = w.classList.contains('sel');
+  document.querySelectorAll('.w.sel,.tw.sel').forEach(x => x.classList.remove('sel'));
+  document.querySelectorAll('.wtip:not([hidden])').forEach(x => { x.hidden = true; });
+  if (on) return;
+  const t = w.dataset.t;
+  card.querySelectorAll(`.w[data-t="${t}"]`).forEach(x => x.classList.add('sel'));
+  const tw = card.querySelector(`.tw[data-t="${t}"]`);
+  if (tw) { tw.classList.add('sel'); return; }
+  // phonétique masquée : on l'affiche dans une petite bulle sous le verset
+  const d = cache.get(cur.s)?.[+card.dataset.v - 1];
+  const txt = d && (d[1][+t] || d[2]);
+  if (txt) { const tip = card.querySelector('.wtip'); tip.textContent = txt; tip.hidden = false; }
 }
 
 /* ---------- feuilles d'actions ---------- */
@@ -472,6 +504,8 @@ async function renderSettings() {
         <div class="prev-fr">Louange à Allah, Seigneur de l'univers.</div></div>
       <div><div class="lbl"><span>Afficher la phonétique<br><small>Translittération sous le texte arabe</small></span>
         <label class="sw"><input type="checkbox" id="ctr" ${S.translit ? 'checked' : ''} aria-label="Afficher la phonétique"><i></i></label></div></div>
+      <div><div class="lbl"><span>Afficher la traduction<br><small>Traduction française sous chaque verset</small></span>
+        <label class="sw"><input type="checkbox" id="cfr" ${S.trans ? 'checked' : ''} aria-label="Afficher la traduction"><i></i></label></div></div>
     </div>
     <div class="sec">Récitateur</div>
     <div class="card set"><div role="radiogroup">
@@ -514,7 +548,7 @@ function exportData() {
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const name = `mon-coran-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([blob], name, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Sauvegarde Mon Coran' }).catch(() => {}); return; }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Sauvegarde Coran' }).catch(() => {}); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
@@ -572,6 +606,8 @@ function doSearch(q) {
 
 /* ---------- événements ---------- */
 document.addEventListener('click', async e => {
+  const w = e.target.closest('.ayah .w');
+  if (w) return wordTap(w);
   const g = e.target.closest('[data-go]');
   if (g) { closeSheet(); return go(g.dataset.go); }
   const tab = e.target.closest('[data-tab]');
@@ -607,10 +643,17 @@ document.addEventListener('click', async e => {
     case 'ndel': delete notes[s + ':' + v]; store.set('notes', notes); closeSheet(); toast('Note supprimée'); return refreshVerse(s, v);
     case 'vcopy': {
       const t = cache.get(s)[v - 1];
-      try { await navigator.clipboard.writeText(`${t[0]}\n\n${t[2]}\n— ${SUR[s - 1].name} (${SUR[s - 1].fr}), verset ${v}`); toast('Verset copié'); } catch { toast('Copie impossible'); }
+      try { await navigator.clipboard.writeText(`${t[0].join(' ')}\n\n${t[3]}\n— ${SUR[s - 1].name} (${SUR[s - 1].fr}), verset ${v}`); toast('Verset copié'); } catch { toast('Copie impossible'); }
       return closeSheet();
     }
     case 'export': return exportData();
+    case 'hide-tr': case 'show-tr': case 'hide-fr': case 'show-fr': {
+      const anchor = b.closest('.ayah'), y = anchor.getBoundingClientRect().top;
+      if (a.endsWith('tr')) S.translit = a.startsWith('show'); else S.trans = a.startsWith('show');
+      saveS(); rerenderVerses();
+      const nv = document.getElementById(anchor.id); if (nv) window.scrollBy(0, nv.getBoundingClientRect().top - y);
+      return;
+    }
   }
 });
 document.addEventListener('input', e => {
@@ -619,10 +662,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'ctr') { S.translit = e.target.checked; saveS(); }
+  if (e.target.id === 'cfr') { S.trans = e.target.checked; saveS(); }
   if (e.target.id === 'imp' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 let navCount = 0;
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 window.addEventListener('hashchange', () => { navCount++; route(); });
 
 /* ---------- démarrage ---------- */

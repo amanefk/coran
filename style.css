@@ -16,7 +16,7 @@ TYPE   Amiri Quran (arabe), Lora (traduction), Quicksand (interface)
 :root{
   --bg:#fff4f6;--surface:#ffffff;--surface2:#fde6ec;--ink:#173b31;--muted:#5f7c72;
   --green:#2f7d62;--green-deep:#1f5c4a;--pink:#d9607f;--pink-soft:#f8d3dc;--line:#f0d0d9;
-  --head:#1f5c4a;--head-ink:#fde6ec;--pattern:#f8d3dc;--pattern-op:.22;--hl:#fde0e8;
+  --head:#1f5c4a;--head-ink:#fde6ec;--pattern:#f8d3dc;--pattern-op:.22;--hl:#e3f3eb;--hl-line:#2f7d62;--wsel:#bfe5d2;--wsel-ink:#0f3a2c;
   --shadow:0 1px 2px rgba(31,92,74,.06),0 6px 18px rgba(217,96,127,.08);
   --ar:30px;--fr:17px;
   color-scheme:light;
@@ -24,13 +24,13 @@ TYPE   Amiri Quran (arabe), Lora (traduction), Quicksand (interface)
 :root[data-theme=dark]{
   --bg:#0d1f1a;--surface:#15302a;--surface2:#1c3b33;--ink:#fbe8ee;--muted:#b4cbc2;
   --green:#7fd3ae;--green-deep:#2f7d62;--pink:#f59ab4;--pink-soft:#3b2a33;--line:#24443b;
-  --head:#122b24;--head-ink:#fbd5df;--pattern:#f59ab4;--pattern-op:.13;--hl:#2e2a33;
+  --head:#122b24;--head-ink:#fbd5df;--pattern:#f59ab4;--pattern-op:.13;--hl:#3a2632;--hl-line:#f59ab4;--wsel:#7a3a52;--wsel-ink:#ffe6ee;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.25);
   color-scheme:dark;
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Quicksand,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+body{margin:0;touch-action:manipulation;-webkit-user-select:none;user-select:none;background:var(--bg);color:var(--ink);font:500 16px/1.5 Quicksand,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 :focus-visible{outline:2px solid var(--pink);outline-offset:2px;border-radius:8px}
@@ -112,9 +112,9 @@ main{max-width:760px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-lef
 .pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--surface2);font-size:13px;font-weight:700;color:var(--muted)}
 button.pill{min-height:36px}
 .ayah{padding:14px 16px 16px;margin-bottom:10px;border-radius:20px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:90px;transition:background .3s,border-color .3s}
-.ayah.playing{background:var(--hl);border-color:var(--pink)}
+.ayah.playing{background:var(--hl);border-color:var(--hl-line)}
 .ayah.flash{animation:fl 1.6s}
-@keyframes fl{0%,40%{border-color:var(--pink);background:var(--hl)}}
+@keyframes fl{0%,40%{border-color:var(--hl-line);background:var(--hl)}}
 .ayah-top{display:flex;align-items:center;gap:6px}
 .ayah-top .star{width:38px;height:38px;font-size:13px}
 .ayah-top .sp{flex:1}
@@ -192,3 +192,16 @@ mark{background:var(--pink-soft);color:inherit;border-radius:4px;padding:0 2px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;font-size:14px;z-index:60;max-width:90vw;text-align:center;animation:up .2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+
+textarea,input{-webkit-user-select:text;user-select:text}
+.stitle{text-align:center;font-family:"Amiri Quran",serif;font-size:34px;color:var(--green);line-height:2.4;padding-top:6px;margin-bottom:14px}
+.w{border-radius:8px;padding:0 1px;cursor:pointer;transition:background .15s,color .15s;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.w.sel,.tw.sel{background:var(--wsel);color:var(--wsel-ink)}
+.tw{border-radius:6px;padding:0 2px;transition:background .15s}
+.wtip{display:inline-block;margin:2px 0 4px;padding:5px 12px;border-radius:12px;background:var(--wsel);color:var(--wsel-ink);font:italic 500 calc(var(--fr) * .95) Lora,serif}
+.wtip[hidden]{display:none}
+.eye{display:inline-grid;place-items:center;width:34px;height:34px;margin-inline-start:4px;vertical-align:middle;border-radius:10px;color:var(--muted);opacity:.75}
+.eye svg.i{width:18px;height:18px}
+.eye:active{background:var(--surface2)}
+.pill.show{min-height:32px;padding:4px 10px;font-size:12px;margin-inline-start:4px}
+.pill.show svg.i{width:16px;height:16px}
