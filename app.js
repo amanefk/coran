@@ -28,6 +28,7 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.7-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -200,7 +201,7 @@ async function srcFor(s, v) {
 async function playVerse(s, v, chain) {
   P.s = s; P.v = v; P.chain = chain; P.on = true;
   audio.src = await srcFor(s, v);
-  try { await audio.play(); } catch (e) { if (e.name !== 'AbortError') toast('Lecture impossible'); }
+  try { await audio.play(); } catch (e) { if (e.name === 'NotAllowedError') toast('Touche à nouveau le bouton pour lancer la lecture'); }
   highlight(); renderPlayer(); mediaSession();
   if (P.chain && v < SUR[s - 1].v) { const pre = new Audio(); pre.preload = 'auto'; clipGet(S.reciter, s, v + 1).then(b => { if (!b) pre.src = urlEA(S.reciter, s, v + 1); }); }
 }
@@ -394,17 +395,19 @@ function verseHTML(s, v, t) {
   const arH = aw.map((w, i) => `<span class="w" data-i="${i}" data-t="${ti[i]}">${esc(w)}</span>`).join(' ');
   const trH = map.length ? map.map((c, i) => c ? `<span class="tw" data-t="${i}">${esc(c)}</span>` : '').filter(Boolean).join(' ') : esc(trFull);
   const eye = (what, label) => `<button class="eye" data-a="hide-${what}" aria-label="Masquer ${label}">${ic('eyeOff')}</button>`;
+  const snd = `<button class="eye snd" data-a="vsound" aria-label="Écouter le verset ${v}">${ic('sound')}</button>`;
   const show = (what, label) => `<button class="pill show" data-a="show-${what}">${ic('eye')} ${label}</button>`;
   return `<article class="ayah" id="a${v}" data-v="${v}">
     <div class="ayah-top"><span class="star"><span>${v}</span></span>
       ${S.translit ? '' : show('tr', 'Phonétique')}${S.trans ? '' : show('fr', 'Traduction')}<span class="sp"></span>
+      ${!S.translit && !S.trans ? snd : ''}
       ${favs[k] ? `<span class="flag" title="Favori">${ic('heartF')}</span>` : ''}
       ${n ? `<span class="flag" title="Note">${ic('note')}</span>` : ''}
       <button class="ibtn" data-a="verse" aria-label="Actions du verset ${v}">${ic('more')}</button></div>
     <p class="ar" lang="ar">${arH}</p>
     <div class="wtip" hidden></div>
-    ${S.translit ? `<p class="tr"><span>${trH}</span>${eye('tr', 'la phonétique')}</p>` : ''}
-    ${S.trans ? `<p class="fr"><span>${esc(fr)}</span>${eye('fr', 'la traduction')}</p>` : ''}
+    ${S.translit ? `<p class="tr"><span>${trH}</span>${S.trans ? '' : snd}${eye('tr', 'la phonétique')}</p>` : ''}
+    ${S.trans ? `<p class="fr"><span>${esc(fr)}</span>${snd}${eye('fr', 'la traduction')}</p>` : ''}
     ${n ? `<div class="note"><b>Ma note</b>${esc(n.t)}</div>` : ''}
   </article>`;
 }
@@ -635,6 +638,11 @@ document.addEventListener('click', async e => {
     case 'dl': return downloadSurah(+b.dataset.s);
     case 'deldl': await deleteDownload(b.dataset.r, s); toast('Audio supprimé'); return renderDls();
     case 'verse': return verseSheet(cur.s, +b.closest('.ayah').dataset.v);
+    case 'vsound': {
+      const vv = +b.closest('.ayah').dataset.v;
+      if (P.on && P.s === cur.s && P.v === vv) { if (audio.paused) audio.play(); else audio.pause(); return; }
+      return playVerse(cur.s, vv, false);
+    }
     case 'vplay1': closeSheet(); return playVerse(s, v, false);
     case 'vplayc': closeSheet(); return playVerse(s, v, true);
     case 'vfav': { const k = s + ':' + v; if (favs[k]) delete favs[k]; else favs[k] = Date.now(); store.set('favs', favs); closeSheet(); toast(favs[k] ? 'Ajouté aux favoris' : 'Retiré des favoris'); return refreshVerse(s, v); }

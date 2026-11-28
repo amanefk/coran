@@ -205,3 +205,5 @@ textarea,input{-webkit-user-select:text;user-select:text}
 .eye:active{background:var(--surface2)}
 .pill.show{min-height:32px;padding:4px 10px;font-size:12px;margin-inline-start:4px}
 .pill.show svg.i{width:16px;height:16px}
+.eye.snd{color:var(--pink);opacity:1;margin-inline-start:6px}
+.ayah-top .eye.snd{width:40px;height:40px}
