@@ -11,6 +11,9 @@ Web app installable (PWA) pour lire le Coran en arabe et en français, avec la r
 - Reprise automatique, favoris, notes, progression du khatm
 - Thème clair, sombre ou automatique, taille du texte arabe et du français réglable séparément
 - Export et import des données (favoris, notes, progression)
+- Dhikr : 108 invocations en 9 catégories (matin, soir, après la prière, sommeil, réveil, louanges, invocations du Coran, quotidien, moments difficiles), en arabe, phonétique et français, avec source et compteur par invocation (remis à zéro chaque jour)
+- Compteur libre (chapelet numérique) : objectif 33, 99, 100 ou sans limite, total cumulé
+- Qibla : boussole avec la direction de la Kaaba, calculée à partir de la position GPS ou d'une ville
 
 ## Sources
 - Texte, traduction et phonétique : [fawazahmed0/quran-api](https://github.com/fawazahmed0/quran-api) (Tanzil, Complexe du Roi Fahd)

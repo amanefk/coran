@@ -29,6 +29,17 @@ const ICONS = {
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.7-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  mosque: '<path d="M4 21V11M20 21V11M3 21h18M7 21v-6a5 5 0 0 1 10 0v6M12 4c-2 1.5-4 3-4 5h8c0-2-2-3.5-4-5zM12 2v2M4 11l0-3M20 11V8"/>',
+  bed: '<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5M7 12a1.5 1.5 0 1 0 0-.01"/>',
+  sunrise: '<path d="M17 18a5 5 0 0 0-10 0M12 9V2M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M8 6l4-4 4 4"/>',
+  beads: '<circle cx="12" cy="4" r="1.8"/><circle cx="17.2" cy="6.2" r="1.8"/><circle cx="19.5" cy="11.5" r="1.8"/><circle cx="17.2" cy="16.8" r="1.8"/><circle cx="6.8" cy="6.2" r="1.8"/><circle cx="4.5" cy="11.5" r="1.8"/><circle cx="6.8" cy="16.8" r="1.8"/><path d="M12 19v3M10.5 22h3"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 1 2-2h13v2H6"/><path d="M9 8h6"/>',
+  home: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  reset: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -50,7 +61,7 @@ const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
 
 /* ---------- état ---------- */
-const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, trans: true, reciter: 'alafasy', chain: true };
+const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, trans: true, dkTr: true, dkFr: true, reciter: 'alafasy', chain: true };
 let S = Object.assign({}, DEF, store.get('settings', {}));
 if (!RECITERS[S.reciter]) S.reciter = DEF.reciter;
 let favs = store.get('favs', {});      // "s:v" -> timestamp
@@ -400,9 +411,13 @@ function route() {
   if (io) { io.disconnect(); io = null; }
   const h = location.hash.slice(1).split('/').filter(Boolean);
   window.scrollTo(0, 0);
+  renderNav(null);
   if (h[0] === 's') return renderReader(+h[1] || 1, +h[2] || 0);
   if (h[0] === 'reglages') return renderSettings();
   if (h[0] === 'recherche') return renderSearch();
+  if (h[0] === 'dhikr') return h[1] ? renderDhikrCat(h[1]) : renderDhikr();
+  if (h[0] === 'tasbih') return renderTasbih();
+  if (h[0] === 'qibla') return renderQibla();
   renderHome();
 }
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -414,7 +429,7 @@ function ring(p, size = 84) {
   <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--pink)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c * p} ${c}"/></svg>`;
 }
 function renderHome() {
-  cur = { view: 'home', s: 0 };
+  cur = { view: 'home', s: 0 }; renderNav('');
   const tr = totalRead(), p = tr / 6236;
   const juzDone = JUZ.filter((_, i) => { const [a, b] = juzRange(i + 1); return countRead(a, b) === b - a + 1; }).length;
   const ls = last && SUR[last.s - 1];
@@ -637,6 +652,10 @@ async function renderSettings() {
         <div class="prev-fr">Louange à Allah, Seigneur de l'univers.</div></div>
       <div><div class="lbl"><span>Afficher la phonétique<br><small>Translittération sous le texte arabe</small></span>
         <label class="sw"><input type="checkbox" id="ctr" ${S.translit ? 'checked' : ''} aria-label="Afficher la phonétique"><i></i></label></div></div>
+      <div><div class="lbl"><span>Dhikr : phonétique</span>
+        <label class="sw"><input type="checkbox" id="cdktr" ${S.dkTr ? 'checked' : ''} aria-label="Phonétique des dhikr"><i></i></label></div></div>
+      <div><div class="lbl"><span>Dhikr : traduction</span>
+        <label class="sw"><input type="checkbox" id="cdkfr" ${S.dkFr ? 'checked' : ''} aria-label="Traduction des dhikr"><i></i></label></div></div>
       <div><div class="lbl"><span>Afficher la traduction<br><small>Traduction française sous chaque verset</small></span>
         <label class="sw"><input type="checkbox" id="cfr" ${S.trans ? 'checked' : ''} aria-label="Afficher la traduction"><i></i></label></div></div>
     </div>
@@ -738,12 +757,280 @@ function doSearch(q) {
   }).join('');
 }
 
+/* ---------- navigation principale ---------- */
+const NAVS = [['', 'Coran', 'book'], ['dhikr', 'Dhikr', 'beads'], ['qibla', 'Qibla', 'compass']];
+function renderNav(active) {
+  const n = $('#nav');
+  if (active == null) { n.hidden = true; document.body.classList.remove('hasnav'); return; }
+  n.hidden = false; document.body.classList.add('hasnav');
+  n.innerHTML = NAVS.map(([h, l, i]) => `<button data-go="${h}" aria-current="${active === h ? 'page' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('');
+}
+
+/* ---------- dhikr ---------- */
+let AD = null;
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+let dk = store.get('dk', { d: todayKey(), c: {} });
+const dkCounts = () => { if (dk.d !== todayKey()) { dk = { d: todayKey(), c: {} }; store.set('dk', dk); } return dk.c; };
+const dkSave = () => store.set('dk', dk);
+async function loadAdhkar() { if (!AD) AD = await (await fetch('data/adhkar.json')).json(); return AD; }
+const catDone = c => { const k = dkCounts(); return c.items.filter(i => (k[i.id] || 0) >= i.n).length; };
+const nowCat = () => { const h = new Date().getHours(); return h >= 3 && h < 14 ? 'matin' : (h >= 14 ? 'soir' : 'soir'); };
+
+async function renderDhikr() {
+  cur = { view: 'dhikr', s: 0 }; renderNav('dhikr');
+  await loadAdhkar();
+  const nc = nowCat(), tb = store.get('tb', { p: 0, t: 33, n: 0, total: 0 });
+  $('#app').innerHTML = `
+  <header class="top zel"><div class="row">
+    <h1>Dhikr<small>Invocations et rappels</small></h1>
+    <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
+  </div></header>
+  <main>
+    <button class="card tbcard" data-go="tasbih">
+      <span class="star big"><span>${tb.n % tb.t || (tb.n ? tb.t : 0)}</span></span>
+      <span class="mid"><b>Compteur libre</b><span class="muted">Chapelet numérique · ${esc(TB[tb.p] ? TB[tb.p].tr : '')}</span></span>
+      <span class="btn small">Ouvrir</span>
+    </button>
+    <div class="cgrid">${AD.cats.map(c => {
+      const d = catDone(c), n = c.items.length;
+      return `<button class="ccard ${c.id === nc ? 'now' : ''}" data-go="dhikr/${c.id}">
+        ${c.id === nc ? '<span class="badge">Maintenant</span>' : ''}
+        <span class="cic">${ic(c.icon)}</span>
+        <b>${esc(c.name)}</b><span class="muted">${esc(c.sub)}</span>
+        <span class="mini"><i style="width:${(d / n * 100).toFixed(1)}%"></i></span>
+        <span class="cnt">${d}/${n} aujourd'hui</span></button>`;
+    }).join('')}</div>
+  </main>`;
+}
+
+function dhikrItemHTML(it, idx) {
+  const k = dkCounts(), c = Math.min(k[it.id] || 0, it.n), done = c >= it.n;
+  const eye = (w, l) => `<button class="eye" data-a="dk-hide-${w}" aria-label="Masquer ${l}">${ic('eyeOff')}</button>`;
+  const show = (w, l) => `<button class="pill show" data-a="dk-show-${w}">${ic('eye')} ${l}</button>`;
+  const R = 20, C = 2 * Math.PI * R;
+  return `<article class="dk ${done ? 'done' : ''}" id="dk-${esc(it.id)}" data-id="${esc(it.id)}" data-i="${idx}">
+    <div class="ayah-top">
+      ${it.title ? `<b class="dkt">${esc(it.title)}</b>` : ''}
+      ${S.dkTr ? '' : show('tr', 'Phonétique')}${S.dkFr ? '' : show('fr', 'Traduction')}<span class="sp"></span>
+      ${it.n > 1 ? `<span class="pill">${it.n} fois</span>` : ''}
+    </div>
+    <p class="ar dkar" lang="ar">${esc(it.ar)}</p>
+    ${S.dkTr ? `<p class="tr"><span>${esc(it.tr)}</span>${eye('tr', 'la phonétique')}</p>` : ''}
+    ${S.dkFr ? `<p class="fr"><span>${esc(it.fr)}</span>${eye('fr', 'la traduction')}</p>` : ''}
+    ${it.note ? `<p class="dknote">${esc(it.note)}</p>` : ''}
+    <div class="dkfoot">
+      <span class="src">${esc(it.src)}</span>
+      ${c ? `<button class="eye" data-a="dk-reset" aria-label="Remettre à zéro">${ic('reset')}</button>` : ''}
+      <span class="counter" aria-live="polite"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="4"/>
+        <circle cx="24" cy="24" r="${R}" fill="none" stroke="var(--hl-line)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C * c / it.n} ${C}" transform="rotate(-90 24 24)"/></svg>
+        <b>${done ? ic('check') : c}</b></span>
+      <span class="ctr-l">${done ? 'Terminé' : `${c} / ${it.n}`}</span>
+    </div>
+  </article>`;
+}
+async function renderDhikrCat(id) {
+  await loadAdhkar();
+  const c = AD.cats.find(x => x.id === id); if (!c) return go('dhikr');
+  cur = { view: 'dhikrcat', s: 0, cat: id }; renderNav('dhikr');
+  const d = catDone(c), n = c.items.length;
+  $('#app').innerHTML = `
+  <header class="top zel sticky rhead"><div class="row">
+    <button class="ibtn" data-go="dhikr" aria-label="Retour">${ic('back')}</button>
+    <div class="mid"><b>${esc(c.name)}</b><span id="dkprog">${d} / ${n} terminés aujourd'hui</span></div>
+    <button class="ibtn" data-a="dk-resetall" aria-label="Tout remettre à zéro">${ic('reset')}</button>
+  </div></header>
+  <main>
+    <p class="muted dkhelp">Touche une invocation pour compter. Le compteur se remet à zéro chaque jour.</p>
+    <div id="dklist">${c.items.map(dhikrItemHTML).join('')}</div>
+  </main>`;
+}
+function dkRefresh(id) {
+  const c = AD.cats.find(x => x.id === cur.cat); if (!c) return;
+  const idx = c.items.findIndex(i => i.id === id), el = document.getElementById('dk-' + id);
+  if (el && idx >= 0) { const t = document.createElement('div'); t.innerHTML = dhikrItemHTML(c.items[idx], idx); el.replaceWith(t.firstElementChild); }
+  const p = $('#dkprog'); if (p) p.textContent = `${catDone(c)} / ${c.items.length} terminés aujourd'hui`;
+}
+function dkTap(card) {
+  const c = AD.cats.find(x => x.id === cur.cat), it = c && c.items[+card.dataset.i]; if (!it) return;
+  const k = dkCounts(), v = k[it.id] || 0;
+  if (v >= it.n) return;
+  k[it.id] = v + 1; dkSave();
+  try { navigator.vibrate?.(k[it.id] >= it.n ? [30, 60, 30] : 12); } catch {}
+  dkRefresh(it.id);
+  if (k[it.id] >= it.n) {
+    const nx = c.items.slice(+card.dataset.i + 1).find(i => (k[i.id] || 0) < i.n);
+    if (nx) setTimeout(() => document.getElementById('dk-' + nx.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
+    else setTimeout(() => toast(`${c.name} : tout est terminé`), 300);
+  }
+}
+
+/* ---------- compteur libre ---------- */
+const TB = [
+  { ar: 'سُبْحَانَ اللَّهِ', tr: 'Subhâna Llâh', fr: 'Gloire à Allah' },
+  { ar: 'الْحَمْدُ لِلَّهِ', tr: 'Al-hamdu li-Llâh', fr: 'Louange à Allah' },
+  { ar: 'اللَّهُ أَكْبَرُ', tr: 'Allâhu akbar', fr: 'Allah est le plus grand' },
+  { ar: 'لَا إِلَهَ إِلَّا اللَّهُ', tr: 'Lâ ilâha illa Llâh', fr: "Il n'y a de divinité qu'Allah" },
+  { ar: 'أَسْتَغْفِرُ اللَّهَ', tr: 'Astaghfiru Llâh', fr: 'Je demande pardon à Allah' },
+  { ar: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', tr: 'Subhâna Llâhi wa bi-hamdih', fr: 'Gloire et louange à Allah' },
+  { ar: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', tr: 'Lâ hawla wa lâ quwwata illâ bi-Llâh', fr: "Il n'y a de force ni de puissance qu'en Allah" },
+  { ar: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ', tr: 'Allâhumma salli ʿalâ Muhammad', fr: 'Ô Allah, prie sur Muhammad' },
+];
+let tb = store.get('tb', { p: 0, t: 33, n: 0, total: 0 });
+function renderTasbih() {
+  cur = { view: 'tasbih', s: 0 }; renderNav('dhikr');
+  $('#app').innerHTML = `
+  <header class="top zel sticky rhead"><div class="row">
+    <button class="ibtn" data-go="dhikr" aria-label="Retour">${ic('back')}</button>
+    <div class="mid"><b>Compteur libre</b><span>Chapelet numérique</span></div>
+    <button class="ibtn" data-a="tb-reset" aria-label="Remettre à zéro">${ic('reset')}</button>
+  </div></header>
+  <main class="tbmain">
+    <div class="chipsx">${TB.map((x, i) => `<button class="pill ${i === tb.p ? 'on' : ''}" data-tbp="${i}">${esc(x.tr)}</button>`).join('')}</div>
+    <div id="tbbody"></div>
+  </main>`;
+  tbDraw();
+}
+function tbDraw() {
+  const el = $('#tbbody'); if (!el) return;
+  const x = TB[tb.p], t = tb.t, inLap = t ? (tb.n % t === 0 && tb.n ? t : tb.n % t) : tb.n, laps = t ? Math.floor((tb.n - 1) / t) + (tb.n ? 1 : 0) : 0;
+  const R = 120, C = 2 * Math.PI * R, frac = t ? inLap / t : 0;
+  el.innerHTML = `
+    <p class="tbar" lang="ar">${esc(x.ar)}</p>
+    ${S.dkTr ? `<p class="tr" style="text-align:center">${esc(x.tr)}</p>` : ''}
+    ${S.dkFr ? `<p class="fr" style="text-align:center;margin-top:2px">${esc(x.fr)}</p>` : ''}
+    <button class="tbbtn ${t && inLap === t ? 'full' : ''}" data-a="tb-tap" aria-label="Compter">
+      <svg viewBox="0 0 280 280"><circle cx="140" cy="140" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="14"/>
+      <circle cx="140" cy="140" r="${R}" fill="none" stroke="var(--hl-line)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 140 140)"/></svg>
+      <span><b>${inLap}</b><small>${t ? `sur ${t}` : 'sans limite'}${laps > 1 || (t && inLap === t) ? ` · tour ${laps}` : ''}</small></span>
+    </button>
+    <div class="seg tbseg">${[33, 99, 100, 0].map(v => `<button data-tbt="${v}" aria-pressed="${tb.t === v}">${v || '∞'}</button>`).join('')}</div>
+    <p class="muted" style="text-align:center">Total cumulé : ${tb.total.toLocaleString('fr-FR')}</p>`;
+}
+function tbTap() {
+  tb.n++; tb.total++; store.set('tb', tb);
+  try { navigator.vibrate?.(tb.t && tb.n % tb.t === 0 ? [40, 80, 40] : 10); } catch {}
+  tbDraw();
+}
+
+/* ---------- qibla ---------- */
+const KAABA = [21.422487, 39.826206];
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function qiblaBearing(lat, lon) {
+  const p1 = rad(lat), p2 = rad(KAABA[0]), dl = rad(KAABA[1] - lon);
+  return (deg(Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl))) + 360) % 360;
+}
+function distKm(lat, lon) {
+  const p1 = rad(lat), p2 = rad(KAABA[0]), dp = p2 - p1, dl = rad(KAABA[1] - lon);
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+const CITIES = [['Paris', 48.8566, 2.3522], ['Lyon', 45.764, 4.8357], ['Marseille', 43.2965, 5.3698], ['Toulouse', 43.6047, 1.4442], ['Lille', 50.6292, 3.0573], ['Bordeaux', 44.8378, -0.5792], ['Nantes', 47.2184, -1.5536], ['Strasbourg', 48.5734, 7.7521], ['Bruxelles', 50.8503, 4.3517], ['Casablanca', 33.5731, -7.5898], ['Alger', 36.7538, 3.0588], ['Tunis', 36.8065, 10.1815]];
+const Qb = { pos: store.get('qpos', null), heading: null, acc: null, rot: 0, listening: false, aligned: false };
+function renderQibla() {
+  cur = { view: 'qibla', s: 0 }; renderNav('qibla');
+  const p = Qb.pos, b = p ? qiblaBearing(p.lat, p.lon) : null;
+  $('#app').innerHTML = `
+  <header class="top zel"><div class="row">
+    <h1>Qibla<small>${p ? esc(p.label || 'Ma position') : 'Direction de la Kaaba'}</small></h1>
+    <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
+  </div></header>
+  <main class="qmain">
+    <div class="compass" id="compass">
+      <div class="phone-mark"></div>
+      <div class="dial" id="dial" style="transform:rotate(${Qb.rot}deg)">
+        <svg viewBox="0 0 300 300" aria-hidden="true">
+          <circle cx="150" cy="150" r="146" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+          <circle cx="150" cy="150" r="122" fill="none" stroke="var(--surface2)" stroke-width="18"/>
+          ${Array.from({ length: 72 }, (_, i) => { const a = i * 5, L = i % 18 === 0 ? 14 : (i % 6 === 0 ? 9 : 5); return `<line x1="150" y1="${8}" x2="150" y2="${8 + L}" stroke="var(--muted)" stroke-width="${i % 18 === 0 ? 2.5 : 1.2}" transform="rotate(${a} 150 150)"/>`; }).join('')}
+          ${[['N', 0], ['E', 90], ['S', 180], ['O', 270]].map(([l, a]) => `<text x="150" y="44" text-anchor="middle" font-size="17" font-weight="700" fill="${l === 'N' ? 'var(--pink)' : 'var(--ink)'}" transform="rotate(${a} 150 150)" font-family="Quicksand,sans-serif">${l}</text>`).join('')}
+          <path d="M150 66 l9 22 22 9 -22 9 -9 22 -9 -22 -22 -9 22 -9z" fill="var(--surface2)"/>
+          ${b != null ? `<g transform="rotate(${b} 150 150)">
+            <line x1="150" y1="150" x2="150" y2="62" stroke="var(--hl-line)" stroke-width="4" stroke-linecap="round"/>
+            <g transform="translate(150 40)"><rect x="-15" y="-15" width="30" height="30" rx="3" fill="#1a1a1a"/><rect x="-15" y="-7" width="30" height="5" fill="#d4af37"/></g>
+          </g>` : ''}
+          <circle cx="150" cy="150" r="7" fill="var(--hl-line)"/>
+        </svg>
+      </div>
+    </div>
+    <div class="qinfo" id="qinfo"></div>
+    <div class="qact">
+      ${!Qb.listening ? `<button class="btn" data-a="q-start">${ic('compass')} ${p ? 'Activer la boussole' : 'Localiser et activer la boussole'}</button>` : ''}
+      <button class="btn ghost" data-a="q-locate">${ic('pin')} ${p ? 'Mettre à jour ma position' : 'Utiliser ma position'}</button>
+      <details class="qcity"><summary>Choisir une ville à la place</summary>
+        <div class="chipsx wrap">${CITIES.map(([n], i) => `<button class="pill" data-city="${i}">${n}</button>`).join('')}</div></details>
+    </div>
+  </main>`;
+  qUpdate();
+}
+function qUpdate() {
+  const info = $('#qinfo'); if (!info) return;
+  const p = Qb.pos, dial0 = $('#dial');
+  if (Qb.heading != null && dial0) {
+    // rotation continue (évite le saut 359° → 0°)
+    const delta = ((-Qb.heading - Qb.rot) % 360 + 540) % 360 - 180;
+    Qb.rot += delta; dial0.style.transform = `rotate(${Qb.rot}deg)`;
+  }
+  if (!p) { info.innerHTML = `<p class="qbig">Position inconnue</p><p class="muted">Autorise la localisation pour calculer la direction de la qibla.</p>`; return; }
+  const b = qiblaBearing(p.lat, p.lon), d = distKm(p.lat, p.lon);
+  const h = Qb.heading;
+  const diff = h == null ? null : (((b - h) % 360) + 540) % 360 - 180;
+  const aligned = diff != null && Math.abs(diff) <= 4;
+  if (aligned && !Qb.aligned) { try { navigator.vibrate?.(60); } catch {} }
+  Qb.aligned = aligned;
+  $('#compass')?.classList.toggle('aligned', aligned);
+  info.innerHTML = `
+    <p class="qbig">${aligned ? 'Tu es face à la qibla' : (diff == null ? `${Math.round(b)}° depuis le nord` : `Tourne ${diff > 0 ? 'à droite' : 'à gauche'} de ${Math.abs(Math.round(diff))}°`)}</p>
+    <p class="muted">Qibla à ${Math.round(b)}° (nord géographique) · La Mecque à ${Math.round(d).toLocaleString('fr-FR')} km</p>
+    ${h == null ? `<p class="muted">${Qb.listening ? 'En attente de la boussole… Bouge un peu le téléphone.' : 'Sans boussole : oriente le N du cadran vers le nord.'}</p>` : ''}
+    ${Qb.acc != null && (Qb.acc < 0 || Qb.acc > 25) ? `<p class="warn">Boussole imprécise : fais un 8 avec le téléphone et éloigne-toi des objets métalliques.</p>` : ''}
+    <p class="muted small">Tiens le téléphone à plat, écran vers le ciel.</p>`;
+}
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) { h = e.webkitCompassHeading; Qb.acc = e.webkitCompassAccuracy; }
+  else if (e.absolute && e.alpha != null) h = (360 - e.alpha) % 360;
+  if (h == null) return;
+  const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  Qb.heading = (h + so + 360) % 360;
+  if (cur.view === 'qibla') qUpdate();
+}
+async function qStart() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') { toast('Accès à la boussole refusé : la direction reste affichée en degrés'); if (!Qb.pos) qLocate(); return; }
+    }
+  } catch { toast('Boussole indisponible'); if (!Qb.pos) qLocate(); return; }
+  if (!Qb.listening) {
+    window.addEventListener('deviceorientationabsolute', onOrient);
+    window.addEventListener('deviceorientation', onOrient);
+    Qb.listening = true;
+  }
+  if (!Qb.pos) qLocate(); else renderQibla();
+}
+function qLocate() {
+  if (!navigator.geolocation) return toast('Localisation indisponible');
+  toast('Localisation…');
+  navigator.geolocation.getCurrentPosition(p => {
+    Qb.pos = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'Ma position' };
+    store.set('qpos', Qb.pos); if (cur.view === 'qibla') renderQibla();
+  }, () => toast('Localisation refusée : choisis une ville'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
 /* ---------- événements ---------- */
 document.addEventListener('click', async e => {
   const w = e.target.closest('.ayah .w');
   if (w) return wordTap(w);
   const g = e.target.closest('[data-go]');
   if (g) { closeSheet(); return go(g.dataset.go); }
+  const dkc = e.target.closest('.dk');
+  if (dkc && !e.target.closest('[data-a]')) return dkTap(dkc);
+  const tbp = e.target.closest('[data-tbp]');
+  if (tbp) { tb.p = +tbp.dataset.tbp; tb.n = 0; store.set('tb', tb); return renderTasbih(); }
+  const tbt = e.target.closest('[data-tbt]');
+  if (tbt) { tb.t = +tbt.dataset.tbt; store.set('tb', tb); return tbDraw(); }
+  const city = e.target.closest('[data-city]');
+  if (city) { const [n, la, lo] = CITIES[+city.dataset.city]; Qb.pos = { lat: la, lon: lo, label: n }; store.set('qpos', Qb.pos); return renderQibla(); }
   const tab = e.target.closest('[data-tab]');
   if (tab) { homeTab = tab.dataset.tab; store.set('tab', homeTab); document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === tab)); return renderTab(); }
   const q = e.target.closest('[data-q]');
@@ -786,6 +1073,20 @@ document.addEventListener('click', async e => {
       return closeSheet();
     }
     case 'export': return exportData();
+    case 'dk-hide-tr': case 'dk-show-tr': case 'dk-hide-fr': case 'dk-show-fr': {
+      const card = b.closest('.dk'), y = card ? card.getBoundingClientRect().top : 0, id = card?.id;
+      if (a.endsWith('tr')) S.dkTr = a.includes('show'); else S.dkFr = a.includes('show');
+      saveS();
+      if (cur.view === 'dhikrcat') { const c = AD.cats.find(x => x.id === cur.cat); $('#dklist').innerHTML = c.items.map(dhikrItemHTML).join(''); }
+      const nv = id && document.getElementById(id); if (nv) window.scrollBy(0, nv.getBoundingClientRect().top - y);
+      return;
+    }
+    case 'dk-reset': { const id = b.closest('.dk').dataset.id; delete dkCounts()[id]; dkSave(); return dkRefresh(id); }
+    case 'dk-resetall': { const c = AD.cats.find(x => x.id === cur.cat); const k = dkCounts(); c.items.forEach(i => delete k[i.id]); dkSave(); toast('Compteurs remis à zéro'); return renderDhikrCat(cur.cat); }
+    case 'tb-tap': return tbTap();
+    case 'tb-reset': tb.n = 0; store.set('tb', tb); return tbDraw();
+    case 'q-start': return qStart();
+    case 'q-locate': return qLocate();
     case 'hide-tr': case 'show-tr': case 'hide-fr': case 'show-fr': {
       const anchor = b.closest('.ayah'), y = anchor.getBoundingClientRect().top;
       if (a.endsWith('tr')) S.translit = a.startsWith('show'); else S.trans = a.startsWith('show');
@@ -802,6 +1103,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'ctr') { S.translit = e.target.checked; saveS(); }
   if (e.target.id === 'cfr') { S.trans = e.target.checked; saveS(); }
+  if (e.target.id === 'cdktr') { S.dkTr = e.target.checked; saveS(); }
+  if (e.target.id === 'cdkfr') { S.dkFr = e.target.checked; saveS(); }
   if (e.target.id === 'imp' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
