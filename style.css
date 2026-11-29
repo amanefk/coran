@@ -276,3 +276,24 @@ body.hasnav .player{bottom:calc(64px + env(safe-area-inset-bottom));border-radiu
 .qact{display:grid;gap:10px;max-width:420px;margin:18px auto 0}
 .qcity summary{cursor:pointer;color:var(--muted);font-weight:700;padding:8px;list-style:none}
 .qcity .chipsx{justify-content:center;margin-top:6px}
+
+/* cœurs & micro-animations */
+.hb{position:fixed;z-index:70;pointer-events:none;color:var(--pink);transform:translate(-50%,-50%) scale(var(--s,1));animation:hb .9s ease-out forwards}
+.hb svg.i{width:26px;height:26px;filter:drop-shadow(0 2px 4px rgba(217,96,127,.35))}
+@keyframes hb{0%{opacity:0;transform:translate(-50%,-50%) scale(calc(var(--s,1)*.4))}15%{opacity:1;transform:translate(-50%,-70%) scale(var(--s,1))}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-260%) scale(calc(var(--s,1)*1.1))}}
+.counter.pop{animation:pop .22s ease-out}
+@keyframes pop{50%{transform:scale(1.14)}}
+.tbbtn.pop{animation:pop .18s ease-out}
+.counter b svg.i{color:var(--pink);width:22px;height:22px}
+.dk.done .counter b svg.i{animation:beat 1.4s ease-in-out 2}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(1)}45%{transform:scale(1.15)}}
+.tapheart{display:none}
+.dk,.tbbtn{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.dk:active{background:var(--surface)}
+.dk.done:active{background:var(--hl)}
+.ctr-l{transition:color .2s}
+.dk.done .ctr-l{color:var(--hl-line)}
+.cic{background:linear-gradient(135deg,var(--hl),var(--pink-soft));color:var(--hl-line)}
+.cic svg.i{width:24px;height:24px;stroke-width:1.9}
+.ccard{transition:transform .12s}
+.ccard:active{transform:scale(.97)}

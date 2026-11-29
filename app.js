@@ -40,6 +40,7 @@ const ICONS = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
+  heartS: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z" fill="currentColor" stroke="none"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -823,8 +824,9 @@ function dhikrItemHTML(it, idx) {
       ${c ? `<button class="eye" data-a="dk-reset" aria-label="Remettre à zéro">${ic('reset')}</button>` : ''}
       <span class="counter" aria-live="polite"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="${R}" fill="none" stroke="var(--surface2)" stroke-width="4"/>
         <circle cx="24" cy="24" r="${R}" fill="none" stroke="var(--hl-line)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${C * c / it.n} ${C}" transform="rotate(-90 24 24)"/></svg>
-        <b>${done ? ic('check') : c}</b></span>
+        <b>${done ? ic('heartS') : c}</b></span>
       <span class="ctr-l">${done ? 'Terminé' : `${c} / ${it.n}`}</span>
+      <span class="tapheart">${ic('heartS')}</span>
     </div>
   </article>`;
 }
@@ -850,13 +852,22 @@ function dkRefresh(id) {
   if (el && idx >= 0) { const t = document.createElement('div'); t.innerHTML = dhikrItemHTML(c.items[idx], idx); el.replaceWith(t.firstElementChild); }
   const p = $('#dkprog'); if (p) p.textContent = `${catDone(c)} / ${c.items.length} terminés aujourd'hui`;
 }
-function dkTap(card) {
+function dkTap(card, pt) {
   const c = AD.cats.find(x => x.id === cur.cat), it = c && c.items[+card.dataset.i]; if (!it) return;
   const k = dkCounts(), v = k[it.id] || 0;
   if (v >= it.n) return;
   k[it.id] = v + 1; dkSave();
   try { navigator.vibrate?.(k[it.id] >= it.n ? [30, 60, 30] : 12); } catch {}
-  dkRefresh(it.id);
+  heartBurst(card, pt);
+  if (k[it.id] >= it.n) dkRefresh(it.id);
+  else {
+    const n = k[it.id], C = 2 * Math.PI * 20, ring = card.querySelectorAll('.counter circle')[1];
+    if (ring) ring.setAttribute('stroke-dasharray', `${C * n / it.n} ${C}`);
+    const bb = card.querySelector('.counter b'); if (bb) bb.textContent = n;
+    const l = card.querySelector('.ctr-l'); if (l) l.textContent = `${n} / ${it.n}`;
+    const ctr = card.querySelector('.counter'); if (ctr) { ctr.classList.remove('pop'); void ctr.offsetWidth; ctr.classList.add('pop'); }
+    if (!card.querySelector('[data-a=dk-reset]')) { const rb = document.createElement('button'); rb.className = 'eye'; rb.dataset.a = 'dk-reset'; rb.setAttribute('aria-label', 'Remettre à zéro'); rb.innerHTML = ic('reset'); card.querySelector('.src').after(rb); }
+  }
   if (k[it.id] >= it.n) {
     const nx = c.items.slice(+card.dataset.i + 1).find(i => (k[i.id] || 0) < i.n);
     if (nx) setTimeout(() => document.getElementById('dk-' + nx.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450);
@@ -906,11 +917,40 @@ function tbDraw() {
     <div class="seg tbseg">${[33, 99, 100, 0].map(v => `<button data-tbt="${v}" aria-pressed="${tb.t === v}">${v || '∞'}</button>`).join('')}</div>
     <p class="muted" style="text-align:center">Total cumulé : ${tb.total.toLocaleString('fr-FR')}</p>`;
 }
-function tbTap() {
+function tbTap(pt) {
   tb.n++; tb.total++; store.set('tb', tb);
   try { navigator.vibrate?.(tb.t && tb.n % tb.t === 0 ? [40, 80, 40] : 10); } catch {}
   tbDraw();
+  const btn = $('.tbbtn'); if (btn) { heartBurst(btn, pt, true); btn.classList.add('pop'); }
 }
+/* petits cœurs qui s'envolent à chaque comptage */
+function heartBurst(host, pt, big) {
+  const r = host.getBoundingClientRect();
+  const x = pt ? pt.x : r.left + r.width - 50, y = pt ? pt.y : r.top + r.height - 40;
+  const n = big ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const h = document.createElement('span');
+    h.className = 'hb'; h.innerHTML = ic('heartS');
+    h.style.left = x + 'px'; h.style.top = y + 'px';
+    h.style.setProperty('--dx', ((Math.random() - .5) * 60).toFixed(0) + 'px');
+    h.style.setProperty('--s', (big ? 1.3 : 1) * (0.8 + Math.random() * .5));
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 950);
+  }
+}
+/* comptage instantané : on réagit au relâchement du doigt (sans attendre le « click ») */
+let tapStart = null, tapDone = 0;
+document.addEventListener('pointerdown', e => { tapStart = { x: e.clientX, y: e.clientY, t: Date.now() }; }, { passive: true });
+document.addEventListener('pointerup', e => {
+  const st = tapStart; tapStart = null;
+  if (!st || Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10 || Date.now() - st.t > 700) return;
+  const pt = { x: e.clientX, y: e.clientY };
+  const tbb = e.target.closest('.tbbtn');
+  if (tbb) { tapDone = Date.now(); return tbTap(pt); }
+  const dkc = e.target.closest('.dk');
+  if (dkc && !e.target.closest('[data-a]')) { tapDone = Date.now(); return dkTap(dkc, pt); }
+}, { passive: true });
+document.addEventListener('pointercancel', () => { tapStart = null; }, { passive: true });
 
 /* ---------- qibla ---------- */
 const KAABA = [21.422487, 39.826206];
@@ -1024,7 +1064,7 @@ document.addEventListener('click', async e => {
   const g = e.target.closest('[data-go]');
   if (g) { closeSheet(); return go(g.dataset.go); }
   const dkc = e.target.closest('.dk');
-  if (dkc && !e.target.closest('[data-a]')) return dkTap(dkc);
+  if (dkc && !e.target.closest('[data-a]')) { if (Date.now() - tapDone < 800) return; return dkTap(dkc); }
   const tbp = e.target.closest('[data-tbp]');
   if (tbp) { tb.p = +tbp.dataset.tbp; tb.n = 0; store.set('tb', tb); return renderTasbih(); }
   const tbt = e.target.closest('[data-tbt]');
@@ -1083,7 +1123,7 @@ document.addEventListener('click', async e => {
     }
     case 'dk-reset': { const id = b.closest('.dk').dataset.id; delete dkCounts()[id]; dkSave(); return dkRefresh(id); }
     case 'dk-resetall': { const c = AD.cats.find(x => x.id === cur.cat); const k = dkCounts(); c.items.forEach(i => delete k[i.id]); dkSave(); toast('Compteurs remis à zéro'); return renderDhikrCat(cur.cat); }
-    case 'tb-tap': return tbTap();
+    case 'tb-tap': if (Date.now() - tapDone < 800) return; return tbTap();
     case 'tb-reset': tb.n = 0; store.set('tb', tb); return tbDraw();
     case 'q-start': return qStart();
     case 'q-locate': return qLocate();

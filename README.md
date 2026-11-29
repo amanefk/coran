@@ -16,7 +16,9 @@ Web app installable (PWA) pour lire le Coran en arabe et en français, avec la r
 - Qibla : boussole avec la direction de la Kaaba, calculée à partir de la position GPS ou d'une ville
 
 ## Sources
-- Texte, traduction et phonétique : [fawazahmed0/quran-api](https://github.com/fawazahmed0/quran-api) (Tanzil, Complexe du Roi Fahd)
+- Texte et traduction : [fawazahmed0/quran-api](https://github.com/fawazahmed0/quran-api) (Tanzil, Complexe du Roi Fahd)
+- Phonétique du Coran : format Quran.com / quran411 (édition `ara-quran-la1` de quran-api)
+- Phonétique des invocations : Hisn al-Muslim de sunnah.com (via [samiulahmedjoy/hisnulmuslim](https://github.com/samiulahmedjoy/hisnulmuslim))
 - Audio : [everyayah.com](https://everyayah.com), avec repli sur cdn.islamic.network
 - Polices : Amiri Quran, Lora, Quicksand (Fontsource, licence OFL)
 
