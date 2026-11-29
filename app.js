@@ -41,6 +41,8 @@ const ICONS = {
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/>',
   heartS: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z" fill="currentColor" stroke="none"/>',
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+  sunset: '<path d="M17 18a5 5 0 0 0-10 0M12 10V3M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 6l-4 4-4-4"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -455,6 +457,7 @@ function route() {
   if (h[0] === 'dhikr') return h[1] ? renderDhikrCat(h[1]) : renderDhikr();
   if (h[0] === 'tasbih') return renderTasbih();
   if (h[0] === 'qibla') return renderQibla();
+  if (h[0] === 'priere') return renderPrayer();
   renderHome();
 }
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -790,7 +793,7 @@ function doSearch(q) {
 }
 
 /* ---------- navigation principale ---------- */
-const NAVS = [['', 'Coran', 'book'], ['dhikr', 'Dhikr', 'beads'], ['qibla', 'Qibla', 'compass']];
+const NAVS = [['', 'Coran', 'book'], ['priere', 'Prière', 'clock'], ['dhikr', 'Dhikr', 'beads'], ['qibla', 'Qibla', 'compass']];
 function renderNav(active) {
   const n = $('#nav');
   if (active == null) { n.hidden = true; document.body.classList.remove('hasnav'); return; }
@@ -995,7 +998,7 @@ function distKm(lat, lon) {
   const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-const CITIES = [['Paris', 48.8566, 2.3522], ['Lyon', 45.764, 4.8357], ['Marseille', 43.2965, 5.3698], ['Toulouse', 43.6047, 1.4442], ['Lille', 50.6292, 3.0573], ['Bordeaux', 44.8378, -0.5792], ['Nantes', 47.2184, -1.5536], ['Strasbourg', 48.5734, 7.7521], ['Bruxelles', 50.8503, 4.3517], ['Casablanca', 33.5731, -7.5898], ['Alger', 36.7538, 3.0588], ['Tunis', 36.8065, 10.1815]];
+const CITIES = [['Paris', 48.8566, 2.3522, 'Europe/Paris'], ['Lyon', 45.764, 4.8357, 'Europe/Paris'], ['Marseille', 43.2965, 5.3698, 'Europe/Paris'], ['Toulouse', 43.6047, 1.4442, 'Europe/Paris'], ['Lille', 50.6292, 3.0573, 'Europe/Paris'], ['Bordeaux', 44.8378, -0.5792, 'Europe/Paris'], ['Nantes', 47.2184, -1.5536, 'Europe/Paris'], ['Strasbourg', 48.5734, 7.7521, 'Europe/Paris'], ['Bruxelles', 50.8503, 4.3517, 'Europe/Brussels'], ['Casablanca', 33.5731, -7.5898, 'Africa/Casablanca'], ['Alger', 36.7538, 3.0588, 'Africa/Algiers'], ['Tunis', 36.8065, 10.1815, 'Africa/Tunis']];
 const Qb = { pos: store.get('qpos', null), heading: null, acc: null, rot: 0, listening: false, aligned: false };
 function renderQibla() {
   cur = { view: 'qibla', s: 0 }; renderNav('qibla');
@@ -1088,6 +1091,155 @@ function qLocate() {
   }, () => toast('Localisation refusée : choisis une ville'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 
+/* ---------- horaires de prière (algorithme PrayTimes) ---------- */
+const PMETHODS = {
+  uoif: { name: 'UOIF (12°)', fajr: 12, isha: 12 },
+  angle15: { name: '15°', fajr: 15, isha: 15 },
+  gmp: { name: 'Grande Mosquée de Paris (18°)', fajr: 18, isha: 18 },
+  mwl: { name: 'Ligue islamique mondiale (18° / 17°)', fajr: 18, isha: 17 }
+};
+const PNAMES = [['fajr', 'Fajr', 'الفجر'], ['sunrise', 'Chourouk', 'الشروق'], ['dhuhr', 'Dhuhr', 'الظهر'], ['asr', 'Asr', 'العصر'], ['maghrib', 'Maghrib', 'المغرب'], ['isha', 'Icha', 'العشاء']];
+const dsin = d => Math.sin(rad(d)), dcos = d => Math.cos(rad(d)), dtan = d => Math.tan(rad(d));
+const darcsin = x => deg(Math.asin(x)), darccos = x => deg(Math.acos(x)), darctan2 = (y, x) => deg(Math.atan2(y, x)), darccot = x => deg(Math.atan(1 / x));
+const fixAng = a => { a = a - 360 * Math.floor(a / 360); return a < 0 ? a + 360 : a; };
+const fixHour = h => { h = h - 24 * Math.floor(h / 24); return h < 0 ? h + 24 : h; };
+function sunPos(jd) {
+  const D = jd - 2451545.0, g = fixAng(357.529 + 0.98560028 * D), q = fixAng(280.459 + 0.98564736 * D);
+  const L = fixAng(q + 1.915 * dsin(g) + 0.020 * dsin(2 * g)), e = 23.439 - 0.00000036 * D;
+  const RA = darctan2(dcos(e) * dsin(L), dcos(L)) / 15, eqt = q / 15 - fixHour(RA), decl = darcsin(dsin(e) * dsin(L));
+  return { decl, eqt };
+}
+function julian(y, m, d) { if (m <= 2) { y -= 1; m += 12; } const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4); return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5; }
+// renvoie les heures en UTC (décimales) pour la date civile y-m-d
+function prayerTimesUTC(y, m, d, lat, lng, method) {
+  const M = PMETHODS[method] || PMETHODS.uoif, jDate = julian(y, m, d) - lng / (15 * 24);
+  const mid = t => { const e = sunPos(jDate + t).eqt; return fixHour(12 - e); };
+  const angT = (angle, t, ccw) => { const dc = sunPos(jDate + t).decl, noon = mid(t);
+    const T = darccos((-dsin(angle) - dsin(dc) * dsin(lat)) / (dcos(dc) * dcos(lat))) / 15; return noon + (ccw ? -T : T); };
+  const asrT = (f, t) => { const dc = sunPos(jDate + t).decl; return angT(-darccot(f + dtan(Math.abs(lat - dc))), t); };
+  // deux passes pour affiner
+  let t = { fajr: 5, sunrise: 6, dhuhr: 12, asr: 13, maghrib: 18, isha: 18 };
+  for (let k = 0; k < 2; k++) {
+    const p = Object.fromEntries(Object.entries(t).map(([n, h]) => [n, h / 24]));
+    t = { fajr: angT(M.fajr, p.fajr, true), sunrise: angT(0.833, p.sunrise, true), dhuhr: mid(p.dhuhr), asr: asrT(1, p.asr), maghrib: angT(0.833, p.maghrib), isha: angT(M.isha, p.isha) };
+  }
+  // hautes latitudes : méthode « angle » (portion de la nuit)
+  const night = fixHour(t.sunrise - t.maghrib);
+  const fp = M.fajr / 60 * night, ip = M.isha / 60 * night;
+  if (isNaN(t.fajr) || fixHour(t.sunrise - t.fajr) > fp) t.fajr = t.sunrise - fp;
+  if (isNaN(t.isha) || fixHour(t.isha - t.maghrib) > ip) t.isha = t.maghrib + ip;
+  const out = {};
+  for (const n in t) out[n] = t[n] - lng / 15;
+  return out;
+}
+function prayerDates(y, m, d, pos, method) {
+  const u = prayerTimesUTC(y, m, d, pos.lat, pos.lon, method), base = Date.UTC(y, m - 1, d);
+  const out = {};
+  for (const n in u) out[n] = new Date(base + Math.round(u[n] * 60) * 60000);
+  return out;
+}
+const tzOf = pos => pos && pos.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+const fmtT = (dt, tz) => new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(dt);
+function ymdIn(tz, dt = new Date()) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(dt).split('-').map(Number);
+  return { y: p[0], m: p[1], d: p[2] };
+}
+function hijri(dt, tz) {
+  for (const cal of ['islamic-umalqura', 'islamic-civil', 'islamic']) {
+    try { const f = new Intl.DateTimeFormat('fr-FR-u-ca-' + cal, { day: 'numeric', month: 'long', year: 'numeric', timeZone: tz }); const r = f.format(dt); if (/\d/.test(r)) return r.replace(/\s?(AH|ap\. J\.-C\.|ère de l’Hégire|de l’Hégire)$/i, '') + ' H'; } catch {}
+  }
+  return '';
+}
+let ptTimer = null, ptMonth = null;
+function nextPrayer(pos, method) {
+  const tz = tzOf(pos), now = new Date(), t = ymdIn(tz, now);
+  const today = prayerDates(t.y, t.m, t.d, pos, method);
+  for (const [k] of PNAMES) { if (k === 'sunrise') continue; if (today[k] > now) return { k, at: today[k], today }; }
+  const tm = new Date(Date.UTC(t.y, t.m - 1, t.d + 1)), n = prayerDates(tm.getUTCFullYear(), tm.getUTCMonth() + 1, tm.getUTCDate(), pos, method);
+  return { k: 'fajr', at: n.fajr, today, tomorrow: true };
+}
+function renderPrayer() {
+  cur = { view: 'priere', s: 0 }; renderNav('priere');
+  clearInterval(ptTimer);
+  const pos = Qb.pos, method = S.pmethod || 'uoif';
+  if (!pos) {
+    $('#app').innerHTML = `
+    <header class="top zel"><div class="row"><h1>Prière<small>Horaires du jour</small></h1>
+      <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button></div></header>
+    <main><div class="card set pt-empty"><div>
+      <p class="qbig">Où es-tu ?</p><p class="muted">Les horaires dépendent de ta position. Elle est aussi utilisée pour la qibla.</p>
+      <div class="qact"><button class="btn" data-a="pt-locate">${ic('pin')} Utiliser ma position</button></div>
+      <p class="muted" style="margin-top:14px">Ou choisis une ville :</p>
+      <div class="chipsx wrap">${CITIES.map(([n], i) => `<button class="pill" data-ptcity="${i}">${n}</button>`).join('')}</div>
+    </div></div></main>`;
+    return;
+  }
+  const tz = tzOf(pos), t = ymdIn(tz), today = prayerDates(t.y, t.m, t.d, pos, method);
+  const dateFr = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(new Date());
+  if (!ptMonth) ptMonth = { y: t.y, m: t.m };
+  $('#app').innerHTML = `
+  <header class="top zel"><div class="row">
+    <h1>Prière<small>${esc(pos.label || 'Ma position')}</small></h1>
+    <button class="ibtn" data-a="pt-place" aria-label="Changer de lieu">${ic('pin')}</button>
+    <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
+  </div></header>
+  <main>
+    <div class="card pt-hero">
+      <div class="pt-date"><b>${esc(dateFr)}</b><span lang="fr">${esc(hijri(new Date(), tz))}</span></div>
+      <div class="pt-next" id="ptnext"></div>
+    </div>
+    <div class="card pt-list" id="ptlist">${PNAMES.map(([k, l, a]) => `
+      <div class="pt-row ${k === 'sunrise' ? 'sun' : ''}" data-p="${k}">
+        <span class="pt-ic">${ic(k === 'sunrise' ? 'sunrise' : (k === 'fajr' || k === 'isha' ? 'moon' : (k === 'maghrib' ? 'sunset' : 'sun')))}</span>
+        <span class="pt-n"><b>${l}</b><small lang="ar">${a}</small></span>
+        <span class="pt-t">${fmtT(today[k], tz)}</span>
+      </div>`).join('')}
+    </div>
+    <div class="sec">Méthode de calcul</div>
+    <div class="chipsx wrap">${Object.entries(PMETHODS).map(([k, m]) => `<button class="pill ${k === method ? 'on' : ''}" data-pm="${k}">${esc(m.name)}</button>`).join('')}</div>
+    <p class="muted small" style="margin-top:6px">Seuls Fajr et Icha changent selon la méthode. Pour la prière en commun, suis le calendrier de ta mosquée.</p>
+    <div class="sec">Calendrier du mois</div>
+    <div class="card pt-cal" id="ptcal"></div>
+  </main>`;
+  drawMonth(); ptTick(); ptTimer = setInterval(ptTick, 1000);
+}
+function ptTick() {
+  if (cur.view !== 'priere') { clearInterval(ptTimer); return; }
+  const pos = Qb.pos; if (!pos) return;
+  const method = S.pmethod || 'uoif', n = nextPrayer(pos, method), el = $('#ptnext'); if (!el) return;
+  const ms = n.at - new Date(), h = Math.floor(ms / 3600000), mi = Math.floor(ms % 3600000 / 60000), se = Math.floor(ms % 60000 / 1000);
+  const nm = PNAMES.find(p => p[0] === n.k);
+  el.innerHTML = `<span class="muted">Prochaine prière</span><b>${nm[1]} <small lang="ar">${nm[2]}</small></b>
+    <span class="pt-cd">${h > 0 ? h + ' h ' : ''}${String(mi).padStart(h > 0 ? 2 : 1, '0')} min ${String(se).padStart(2, '0')} s</span>
+    <span class="muted">à ${fmtT(n.at, tzOf(pos))}${n.tomorrow ? ' (demain)' : ''}</span>`;
+  document.querySelectorAll('.pt-row').forEach(r => r.classList.toggle('next', !n.tomorrow && r.dataset.p === n.k));
+  if (n.tomorrow) document.querySelector('.pt-row[data-p=fajr]')?.classList.remove('next');
+}
+function drawMonth() {
+  const el = $('#ptcal'), pos = Qb.pos; if (!el || !pos) return;
+  const method = S.pmethod || 'uoif', tz = tzOf(pos), t = ymdIn(tz), { y, m } = ptMonth;
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const title = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)));
+  let rows = '';
+  for (let d = 1; d <= days; d++) {
+    const p = prayerDates(y, m, d, pos, method), isT = y === t.y && m === t.m && d === t.d;
+    const wd = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d))).replace('.', '');
+    rows += `<tr class="${isT ? 'today' : ''}"><td class="dd">${wd} ${d}</td>${PNAMES.map(([k]) => `<td>${fmtT(p[k], tz)}</td>`).join('')}</tr>`;
+  }
+  el.innerHTML = `<div class="pt-mh"><button class="ibtn" data-a="pt-prev" aria-label="Mois précédent">${ic('back')}</button><b>${esc(title)}</b>
+    <button class="ibtn" data-a="pt-next" aria-label="Mois suivant" style="transform:scaleX(-1)">${ic('back')}</button></div>
+    <div class="scroll"><table><thead><tr><th>Jour</th>${PNAMES.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const tr = el.querySelector('tr.today'), sc = el.querySelector('.scroll'); if (tr && sc) sc.scrollTop = Math.max(0, tr.offsetTop - 80);
+}
+function ptLocate() {
+  if (!navigator.geolocation) return toast('Localisation indisponible');
+  toast('Localisation…');
+  navigator.geolocation.getCurrentPosition(p => {
+    Qb.pos = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'Ma position' };
+    store.set('qpos', Qb.pos); if (cur.view === 'priere') renderPrayer();
+  }, () => toast('Localisation refusée : choisis une ville'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
 /* ---------- événements ---------- */
 document.addEventListener('click', async e => {
   const w = e.target.closest('.ayah .w');
@@ -1101,7 +1253,11 @@ document.addEventListener('click', async e => {
   const tbt = e.target.closest('[data-tbt]');
   if (tbt) { tb.t = +tbt.dataset.tbt; store.set('tb', tb); return tbDraw(); }
   const city = e.target.closest('[data-city]');
-  if (city) { const [n, la, lo] = CITIES[+city.dataset.city]; Qb.pos = { lat: la, lon: lo, label: n }; store.set('qpos', Qb.pos); return renderQibla(); }
+  if (city) { const [n, la, lo, tz] = CITIES[+city.dataset.city]; Qb.pos = { lat: la, lon: lo, label: n, tz }; store.set('qpos', Qb.pos); return renderQibla(); }
+  const ptc = e.target.closest('[data-ptcity]');
+  if (ptc) { const [n, la, lo, tz] = CITIES[+ptc.dataset.ptcity]; Qb.pos = { lat: la, lon: lo, label: n, tz }; store.set('qpos', Qb.pos); closeSheet(); return renderPrayer(); }
+  const pm = e.target.closest('[data-pm]');
+  if (pm) { S.pmethod = pm.dataset.pm; saveS(); const y = window.scrollY; renderPrayer(); window.scrollTo(0, y); return; }
   const tab = e.target.closest('[data-tab]');
   if (tab) { homeTab = tab.dataset.tab; store.set('tab', homeTab); document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === tab)); return renderTab(); }
   const q = e.target.closest('[data-q]');
@@ -1162,6 +1318,11 @@ document.addEventListener('click', async e => {
     case 'tb-reset': tb.n = 0; store.set('tb', tb); return tbDraw();
     case 'q-start': return qStart();
     case 'q-locate': return qLocate();
+    case 'pt-locate': closeSheet(); return ptLocate();
+    case 'pt-place': return sheet(`<h3>Lieu des horaires</h3><div class="sub">Aussi utilisé pour la qibla.</div>
+      <div class="acts"><button class="act" data-a="pt-locate">${ic('pin')} Utiliser ma position</button></div>
+      <div class="chipsx wrap" style="margin-top:12px">${CITIES.map(([n], i) => `<button class="pill" data-ptcity="${i}">${n}</button>`).join('')}</div>`);
+    case 'pt-prev': case 'pt-next': { let { y, m } = ptMonth; m += a === 'pt-next' ? 1 : -1; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } ptMonth = { y, m }; return drawMonth(); }
     case 'hide-tr': case 'show-tr': case 'hide-fr': case 'show-fr': {
       const anchor = b.closest('.ayah'), y = anchor.getBoundingClientRect().top;
       if (a.endsWith('tr')) S.translit = a.startsWith('show'); else S.trans = a.startsWith('show');

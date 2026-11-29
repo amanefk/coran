@@ -311,3 +311,37 @@ body.hasnav .player{bottom:calc(64px + env(safe-area-inset-bottom));border-radiu
 .sw-c.pick{background:var(--c)}
 .sw-c[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--hl-line)}
 .sw-c input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+
+/* prière */
+.bnav button{max-width:110px}
+.pt-hero{padding:18px;margin-bottom:12px;text-align:center;background:linear-gradient(160deg,var(--hl),var(--surface) 70%)}
+.pt-date b{display:block;font-size:17px;text-transform:capitalize}
+.pt-date span{color:var(--muted);font-size:14px;font-weight:600}
+.pt-next{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:14px}
+.pt-next b{font-size:28px;color:var(--hl-line);line-height:1.2}
+.pt-next b small{font-family:var(--f-ar),"Amiri Quran",serif;font-size:22px;font-weight:400;margin-left:6px}
+.pt-cd{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pt-list{padding:6px 8px;margin-bottom:6px}
+.pt-row{display:flex;align-items:center;gap:12px;padding:10px 10px;border-radius:16px}
+.pt-row+.pt-row{border-top:1px solid var(--line)}
+.pt-row.next{background:var(--hl);border-top-color:transparent}
+.pt-row.next+.pt-row{border-top-color:transparent}
+.pt-row.sun{opacity:.7}
+.pt-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--surface2);color:var(--hl-line);flex:none}
+.pt-row.next .pt-ic{background:var(--hl-line);color:var(--surface)}
+.pt-n{flex:1;display:flex;align-items:baseline;gap:8px}
+.pt-n b{font-size:17px}
+.pt-n small{font-family:var(--f-ar),"Amiri Quran",serif;font-size:17px;color:var(--muted)}
+.pt-t{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.pt-row.next .pt-t{color:var(--hl-line)}
+.pt-cal{padding:8px 4px 4px}
+.pt-mh{display:flex;align-items:center;justify-content:space-between;padding:0 4px 6px}
+.pt-mh b{text-transform:capitalize}
+.pt-cal .scroll{max-height:420px;overflow:auto}
+.pt-cal table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.pt-cal th{position:sticky;top:0;background:var(--surface);font-size:11px;color:var(--muted);padding:6px 4px;text-align:right}
+.pt-cal th:first-child,.pt-cal td.dd{text-align:left}
+.pt-cal td{padding:6px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.pt-cal td.dd{color:var(--muted);font-weight:700}
+.pt-cal tr.today td{background:var(--hl);color:var(--hl-line);font-weight:700}
+.pt-empty{padding:8px 16px}
