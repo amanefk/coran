@@ -62,7 +62,7 @@ const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
 
 /* ---------- état ---------- */
-const DEF = { theme: 'auto', ar: 30, fr: 17, translit: false, trans: true, dkTr: true, dkFr: true, reciter: 'alafasy', chain: true };
+const DEF = { theme: 'auto', ar: 30, fr: 17, trs: 15, fAr: 'Amiri Quran', fTr: 'Crimson Pro', fFr: 'Lora', cAr: 'auto', cTr: 'auto', cFr: 'auto', translit: false, trans: true, dkTr: true, dkFr: true, reciter: 'alafasy', chain: true };
 let S = Object.assign({}, DEF, store.get('settings', {}));
 if (!RECITERS[S.reciter]) S.reciter = DEF.reciter;
 let favs = store.get('favs', {});      // "s:v" -> timestamp
@@ -90,12 +90,48 @@ const juzRange = j => [JUZ[j - 1][2], j < 30 ? JUZ[j][2] - 1 : 6236];
 const posOf = g => { let j = 1; while (j < 30 && JUZ[j][2] <= g) j++; let q = 1; while (q < 240 && RUB[q][2] <= g) q++; return { juz: j, rub: q }; };
 const rubLabel = q => { const h = Math.ceil(q / 4), f = (q - 1) % 4; return 'Hizb ' + h + (f ? ' ' + ['', '¼', '½', '¾'][f] : ''); };
 
+/* ---------- typographie : polices, tailles, couleurs ---------- */
+const FONTS = {
+  ar: ['Amiri Quran', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', 'Lateef'],
+  tr: ['Crimson Pro', 'EB Garamond', 'Cormorant Garamond', 'Noto Serif', 'Nunito', 'Quicksand', 'Noto Sans'],
+  fr: ['Lora', 'Crimson Pro', 'EB Garamond', 'Cormorant Garamond', 'Noto Serif', 'Nunito', 'Quicksand', 'Noto Sans', 'Atkinson Hyperlegible']
+};
+const COLORS = { vert: ['#1f6b52', '#7fd3ae'], rose: ['#c94f72', '#f59ab4'], encre: ['#173b31', '#fbe8ee'], prune: ['#6d2f5a', '#e3a6d0'], nuit: ['#1d3a6b', '#9fc0ef'], or: ['#9a6b12', '#e6c27a'], gris: ['#5f6b68', '#b9c4c0'] };
+const COLNAMES = { auto: 'Par défaut', vert: 'Vert', rose: 'Rose', encre: 'Encre', prune: 'Prune', nuit: 'Bleu nuit', or: 'Or', gris: 'Gris' };
+const TXT = {
+  ar: { t: 'Texte arabe', f: 'fAr', c: 'cAr', size: 'ar', min: 22, max: 52, sample: 'ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِينَ', cls: 'ar', lang: 'ar', def: 'var(--ink)' },
+  tr: { t: 'Phonétique', f: 'fTr', c: 'cTr', size: 'trs', min: 12, max: 26, sample: "Alḥamdu lillāhi Rabbil 'aalameen", cls: 'tr', lang: 'fr', def: 'var(--green)' },
+  fr: { t: 'Traduction', f: 'fFr', c: 'cFr', size: 'fr', min: 14, max: 26, sample: "Louange à Allah, Seigneur de l'univers.", cls: 'fr', lang: 'fr', def: 'var(--ink)' }
+};
+const fontCss = f => `"${f}"`;
+function colorOf(k, dark) { const v = S[TXT[k].c]; if (!v || v === 'auto') return null; if (v[0] === '#') return v; return COLORS[v] ? COLORS[v][dark ? 1 : 0] : null; }
+function textBlock(k) {
+  const T = TXT[k], cur = S[T.c] || 'auto', dark = document.documentElement.dataset.theme === 'dark';
+  return `<div class="sec">${T.t}</div>
+  <div class="card set txtset" data-k="${k}">
+    <div><p class="${T.cls} prev" lang="${T.lang}"${k === 'ar' ? ' dir="rtl"' : ''}>${esc(T.sample)}</p></div>
+    <div><div class="lbl">Police</div><div class="fchips">${FONTS[k].map(f => `<button class="fchip" data-font="${k}" data-v="${esc(f)}" aria-pressed="${S[T.f] === f}" style="font-family:${fontCss(f)}">${k === 'ar' ? 'بِسۡمِ ٱللَّهِ' : 'Aa'}<small>${esc(f)}</small></button>`).join('')}</div></div>
+    <div><label class="lbl" for="rs-${k}">Taille <small id="vs-${k}">${S[T.size]} px</small></label>
+      <input id="rs-${k}" data-size="${k}" type="range" min="${T.min}" max="${T.max}" step="1" value="${S[T.size]}"></div>
+    <div><div class="lbl">Couleur</div><div class="swatches">
+      ${['auto', ...Object.keys(COLORS)].map(c => `<button class="sw-c ${c === 'auto' ? 'auto' : ''}" data-col="${k}" data-v="${c}" aria-pressed="${cur === c}" aria-label="${COLNAMES[c]}" title="${COLNAMES[c]}" style="--c:${c === 'auto' ? T.def : COLORS[c][dark ? 1 : 0]}"></button>`).join('')}
+      <label class="sw-c pick" aria-pressed="${cur[0] === '#'}" title="Couleur personnalisée" style="--c:${cur[0] === '#' ? cur : 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)'}"><input type="color" data-colpick="${k}" value="${cur[0] === '#' ? cur : '#c94f72'}" aria-label="Couleur personnalisée"></label>
+    </div></div>
+  </div>`;
+}
+function applyTypo(dark) {
+  const st = document.documentElement.style;
+  st.setProperty('--f-ar', fontCss(S.fAr)); st.setProperty('--f-tr', fontCss(S.fTr)); st.setProperty('--f-fr', fontCss(S.fFr));
+  st.setProperty('--trs', S.trs + 'px');
+  for (const k of ['ar', 'tr', 'fr']) { const c = colorOf(k, dark); if (c) st.setProperty('--c-' + k, c); else st.removeProperty('--c-' + k); }
+}
 function applySettings() {
   let t = S.theme;
   if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
   document.documentElement.style.setProperty('--ar', S.ar + 'px');
   document.documentElement.style.setProperty('--fr', S.fr + 'px');
+  applyTypo(t === 'dark');
   const m = document.querySelector('meta[name=theme-color]');
   if (m) m.content = t === 'dark' ? '#122b24' : '#1f5c4a';
 }
@@ -645,21 +681,16 @@ async function renderSettings() {
     <div class="card set">
       <div><div class="lbl">Thème</div><div class="seg">
         ${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button data-theme-set="${k}" aria-pressed="${S.theme === k}">${l}</button>`).join('')}</div></div>
-      <div><label class="lbl" for="rar">Taille du texte arabe <small id="var">${S.ar} px</small></label>
-        <input id="rar" type="range" min="22" max="52" step="1" value="${S.ar}">
-        <div class="prev-ar" lang="ar">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِينَ</div></div>
-      <div><label class="lbl" for="rfr">Taille du français <small id="vfr">${S.fr} px</small></label>
-        <input id="rfr" type="range" min="14" max="26" step="1" value="${S.fr}">
-        <div class="prev-fr">Louange à Allah, Seigneur de l'univers.</div></div>
       <div><div class="lbl"><span>Afficher la phonétique<br><small>Translittération sous le texte arabe</small></span>
         <label class="sw"><input type="checkbox" id="ctr" ${S.translit ? 'checked' : ''} aria-label="Afficher la phonétique"><i></i></label></div></div>
+      <div><div class="lbl"><span>Afficher la traduction<br><small>Traduction française sous chaque verset</small></span>
+        <label class="sw"><input type="checkbox" id="cfr" ${S.trans ? 'checked' : ''} aria-label="Afficher la traduction"><i></i></label></div></div>
       <div><div class="lbl"><span>Dhikr : phonétique</span>
         <label class="sw"><input type="checkbox" id="cdktr" ${S.dkTr ? 'checked' : ''} aria-label="Phonétique des dhikr"><i></i></label></div></div>
       <div><div class="lbl"><span>Dhikr : traduction</span>
         <label class="sw"><input type="checkbox" id="cdkfr" ${S.dkFr ? 'checked' : ''} aria-label="Traduction des dhikr"><i></i></label></div></div>
-      <div><div class="lbl"><span>Afficher la traduction<br><small>Traduction française sous chaque verset</small></span>
-        <label class="sw"><input type="checkbox" id="cfr" ${S.trans ? 'checked' : ''} aria-label="Afficher la traduction"><i></i></label></div></div>
     </div>
+    ${textBlock('ar')}${textBlock('tr')}${textBlock('fr')}
     <div class="sec">Récitateur</div>
     <div class="card set"><div role="radiogroup">
       ${Object.entries(RECITERS).filter(([k, r]) => !r.onlyFull || (qdcMap && qdcMap[k] != null)).map(([k, r]) => `<button class="rad" role="radio" data-rec="${k}" aria-checked="${S.reciter === k}"><i></i>${esc(r.name)}</button>`).join('')}
@@ -1075,8 +1106,12 @@ document.addEventListener('click', async e => {
   if (tab) { homeTab = tab.dataset.tab; store.set('tab', homeTab); document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === tab)); return renderTab(); }
   const q = e.target.closest('[data-q]');
   if (q) { const r = RUB[+q.dataset.q - 1]; return go(`s/${r[0]}/${r[1]}`); }
+  const fc = e.target.closest('[data-font]');
+  if (fc) { S[TXT[fc.dataset.font].f] = fc.dataset.v; saveS(); fc.parentElement.querySelectorAll('[data-font]').forEach(x => x.setAttribute('aria-pressed', x === fc)); return; }
+  const cc = e.target.closest('[data-col]');
+  if (cc) { S[TXT[cc.dataset.col].c] = cc.dataset.v; saveS(); const box = cc.closest('.swatches'); box.querySelectorAll('.sw-c').forEach(x => x.setAttribute('aria-pressed', x === cc)); return; }
   const th = e.target.closest('[data-theme-set]');
-  if (th) { S.theme = th.dataset.themeSet; saveS(); document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b === th)); return; }
+  if (th) { S.theme = th.dataset.themeSet; saveS(); const y = window.scrollY; renderSettings(); window.scrollTo(0, y); return; }
   const rc = e.target.closest('[data-rec]');
   if (rc) { S.reciter = rc.dataset.rec; saveS(); document.querySelectorAll('[data-rec]').forEach(b => b.setAttribute('aria-checked', b === rc)); if (P.s) renderPlayer(); return; }
   const b = e.target.closest('[data-a]'); if (!b || b.closest('#player')) return;
@@ -1137,8 +1172,10 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('input', e => {
-  if (e.target.id === 'rar') { S.ar = +e.target.value; $('#var').textContent = S.ar + ' px'; saveS(); }
-  if (e.target.id === 'rfr') { S.fr = +e.target.value; $('#vfr').textContent = S.fr + ' px'; saveS(); }
+  const sz = e.target.dataset && e.target.dataset.size;
+  if (sz) { S[TXT[sz].size] = +e.target.value; $('#vs-' + sz).textContent = e.target.value + ' px'; saveS(); }
+  const cp = e.target.dataset && e.target.dataset.colpick;
+  if (cp) { S[TXT[cp].c] = e.target.value; saveS(); const lab = e.target.closest('.pick'); lab.style.setProperty('--c', e.target.value); lab.closest('.swatches').querySelectorAll('.sw-c').forEach(x => x.setAttribute('aria-pressed', x === lab)); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'ctr') { S.translit = e.target.checked; saveS(); }
