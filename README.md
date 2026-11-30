@@ -14,6 +14,7 @@ Web app installable (PWA) pour lire le Coran en arabe et en français, avec la r
 - Dhikr : 108 invocations en 9 catégories (matin, soir, après la prière, sommeil, réveil, louanges, invocations du Coran, quotidien, moments difficiles), en arabe, phonétique et français, avec source et compteur par invocation (remis à zéro chaque jour)
 - Compteur libre (chapelet numérique) : objectif 33, 99, 100 ou sans limite, total cumulé
 - Horaires de prière : calcul local (UOIF 12°, 15°, Grande Mosquée de Paris 18°, Ligue islamique mondiale), compte à rebours, date de l'hégire et calendrier du mois
+- Guide : bases, purification, prière pas à pas, actes surérogatoires, invocation et formules, avec preuves (Coran, hadiths) et différences entre les quatre écoles
 - Qibla : boussole avec la direction de la Kaaba, calculée à partir de la position GPS ou d'une ville
 
 ## Sources

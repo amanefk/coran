@@ -345,3 +345,35 @@ body.hasnav .player{bottom:calc(64px + env(safe-area-inset-bottom));border-radiu
 .pt-cal td.dd{color:var(--muted);font-weight:700}
 .pt-cal tr.today td{background:var(--hl);color:var(--hl-line);font-weight:700}
 .pt-empty{padding:8px 16px}
+
+/* guide */
+.bnav button{font-size:11px}
+.gitem .cic{flex:none}
+.chev{color:var(--muted);transform:scaleX(-1);display:grid}
+.chev svg.i{width:18px;height:18px}
+.gfoot{margin:16px 4px;line-height:1.5}
+.gmain{font-size:16px}
+.gp{font-family:var(--f-fr),Lora,serif;font-size:var(--fr);line-height:1.65;margin:0 0 14px}
+.gh{font-size:18px;margin:22px 0 10px;color:var(--hl-line)}
+.gsteps,.glist{margin:0 0 16px;padding:0;list-style:none;counter-reset:st;font-family:var(--f-fr),Lora,serif;font-size:var(--fr);line-height:1.55}
+.gsteps li,.glist li{position:relative;padding:8px 0 8px 40px;border-bottom:1px dashed var(--line)}
+.gsteps li:last-child,.glist li:last-child{border-bottom:0}
+.gsteps li::before{counter-increment:st;content:counter(st);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--hl);color:var(--hl-line);font:700 14px/28px Quicksand,sans-serif;text-align:center}
+.glist li{padding-left:22px}
+.glist li::before{content:"";position:absolute;left:4px;top:18px;width:8px;height:8px;border-radius:2px;background:var(--pink);transform:rotate(45deg)}
+.gbox{border-radius:18px;padding:12px 16px;margin:0 0 16px;border:1px solid var(--line);background:var(--surface)}
+.gbox p{margin:6px 0;font-family:var(--f-fr),Lora,serif;font-size:calc(var(--fr) * .95);line-height:1.6}
+.gbh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:2px}
+.gbh svg.i{width:18px;height:18px}
+.gbox.proof{background:var(--hl);border-color:transparent}
+.gbox.proof .gbh{color:var(--hl-line)}
+.gbox.proof p:not(.gref){font-style:italic}
+.gbox.diff{border-left:4px solid var(--pink)}
+.gbox.diff .gbh{color:var(--pink)}
+.gbox.info .gbh{color:var(--green)}
+.gref{font:600 12px Quicksand,sans-serif!important;color:var(--muted);font-style:normal!important;margin-top:8px!important}
+.grec{padding:14px 16px;margin:0 0 16px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.gtable{margin:0 0 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface)}
+.gtable table{width:100%;border-collapse:collapse;font-size:14px}
+.gtable th{text-align:left;padding:10px 12px;font-size:12px;color:var(--muted);background:var(--surface2)}
+.gtable td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}

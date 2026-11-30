@@ -43,6 +43,15 @@ const ICONS = {
   heartS: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z" fill="currentColor" stroke="none"/>',
   clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
   sunset: '<path d="M17 18a5 5 0 0 0-10 0M12 10V3M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 6l-4 4-4-4"/>',
+  star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
+  drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  hands: '<path d="M8 21v-4l-3-4V7a1.5 1.5 0 0 1 3 0v4M16 21v-4l3-4V7a1.5 1.5 0 0 0-3 0v4M8 11l2 2v8M16 11l-2 2v8"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  quote: '<path d="M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6"/>',
+  scale: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  guide: '<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -458,6 +467,7 @@ function route() {
   if (h[0] === 'tasbih') return renderTasbih();
   if (h[0] === 'qibla') return renderQibla();
   if (h[0] === 'priere') return renderPrayer();
+  if (h[0] === 'guide') return h[1] ? renderGuideSection(h[1], h[2]) : renderGuide();
   renderHome();
 }
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
@@ -793,7 +803,7 @@ function doSearch(q) {
 }
 
 /* ---------- navigation principale ---------- */
-const NAVS = [['', 'Coran', 'book'], ['priere', 'Prière', 'clock'], ['dhikr', 'Dhikr', 'beads'], ['qibla', 'Qibla', 'compass']];
+const NAVS = [['', 'Coran', 'book'], ['priere', 'Prière', 'clock'], ['dhikr', 'Dhikr', 'beads'], ['guide', 'Guide', 'guide'], ['qibla', 'Qibla', 'compass']];
 function renderNav(active) {
   const n = $('#nav');
   if (active == null) { n.hidden = true; document.body.classList.remove('hasnav'); return; }
@@ -1238,6 +1248,79 @@ function ptLocate() {
     Qb.pos = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'Ma position' };
     store.set('qpos', Qb.pos); if (cur.view === 'priere') renderPrayer();
   }, () => toast('Localisation refusée : choisis une ville'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
+/* ---------- guide islamique ---------- */
+let GD = null;
+async function loadGuide() { if (!GD) GD = await (await fetch('data/guide.json')).json(); return GD; }
+const rich = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+function blockHTML(b) {
+  switch (b.t) {
+    case 'p': return `<p class="gp">${rich(b.x)}</p>`;
+    case 'h': return `<h3 class="gh">${rich(b.x)}</h3>`;
+    case 'steps': return `<ol class="gsteps">${b.items.map(x => `<li>${rich(x)}</li>`).join('')}</ol>`;
+    case 'list': return `<ul class="glist">${b.items.map(x => `<li>${rich(x)}</li>`).join('')}</ul>`;
+    case 'table': return `<div class="scroll gtable"><table><thead><tr>${b.head.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${r.map(x => `<td>${rich(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    case 'box': {
+      const K = { proof: ['quote', 'Preuve'], diff: ['scale', 'Différences entre les écoles'], info: ['info', 'À savoir'] }[b.k];
+      return `<div class="gbox ${b.k}"><div class="gbh">${ic(K[0])}<b>${K[1]}</b></div>
+        ${b.x.split('\n').map(l => `<p>${rich(l)}</p>`).join('')}${b.ref ? `<p class="gref">${esc(b.ref)}</p>` : ''}</div>`;
+    }
+    case 'rec': return `<div class="grec">
+      <div class="ayah-top"><b class="dkt">${esc(b.title)}</b><span class="sp"></span></div>
+      <p class="ar dkar" lang="ar">${esc(b.ar)}</p>
+      ${S.dkTr ? `<p class="tr">${esc(b.tr)}</p>` : ''}
+      ${S.dkFr ? `<p class="fr">${esc(b.fr)}</p>` : ''}
+      ${b.note ? `<p class="dknote">${rich(b.note)}</p>` : ''}
+      ${b.src ? `<p class="gref">${esc(b.src)}</p>` : ''}</div>`;
+  }
+  return '';
+}
+async function renderGuide() {
+  await loadGuide();
+  cur = { view: 'guide', s: 0 }; renderNav('guide');
+  $('#app').innerHTML = `
+  <header class="top zel"><div class="row">
+    <h1>Guide<small>Les bases de la pratique, avec les preuves</small></h1>
+    <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
+  </div></header>
+  <main>
+    <div class="list">${GD.sections.map(s => `<button class="item gitem" data-go="guide/${s.id}">
+      <span class="cic">${ic(s.icon)}</span>
+      <span class="mid"><span class="n1">${esc(s.name)}</span><br><span class="n2">${esc(s.sub)} · ${s.chapters.length} fiches</span></span>
+      <span class="chev">${ic('back')}</span></button>`).join('')}</div>
+    <p class="muted small gfoot">Les différences entre les quatre écoles (hanafite, malikite, chaféite, hanbalite) sont signalées dans les encadrés. Pour une question précise sur ta pratique, demande à un savant ou à l'imam de ta mosquée.</p>
+  </main>`;
+}
+async function renderGuideSection(sid, cid) {
+  await loadGuide();
+  const sec = GD.sections.find(s => s.id === sid); if (!sec) return go('guide');
+  renderNav('guide');
+  if (!cid) {
+    cur = { view: 'guidesec', s: 0 };
+    $('#app').innerHTML = `
+    <header class="top zel sticky rhead"><div class="row">
+      <button class="ibtn" data-go="guide" aria-label="Retour">${ic('back')}</button>
+      <div class="mid"><b>${esc(sec.name)}</b><span>${esc(sec.sub)}</span></div><span class="ibtn"></span></div></header>
+    <main><div class="list">${sec.chapters.map((c, i) => `<button class="item" data-go="guide/${sec.id}/${c.id}">
+      <span class="star"><span>${i + 1}</span></span><span class="mid"><span class="n1">${esc(c.title)}</span></span>
+      <span class="chev">${ic('back')}</span></button>`).join('')}</div></main>`;
+    return;
+  }
+  const i = sec.chapters.findIndex(c => c.id === cid); if (i < 0) return go('guide/' + sid);
+  const ch = sec.chapters[i], prev = sec.chapters[i - 1], next = sec.chapters[i + 1];
+  cur = { view: 'guidech', s: 0, gs: sid, gc: cid };
+  $('#app').innerHTML = `
+  <header class="top zel sticky rhead"><div class="row">
+    <button class="ibtn" data-go="guide/${sec.id}" aria-label="Retour">${ic('back')}</button>
+    <div class="mid"><b>${esc(ch.title)}</b><span>${esc(sec.name)} · ${i + 1}/${sec.chapters.length}</span></div><span class="ibtn"></span></div></header>
+  <main class="gmain">
+    ${ch.blocks.map(blockHTML).join('')}
+    <div class="navs">
+      ${prev ? `<button class="btn ghost" data-go="guide/${sec.id}/${prev.id}">${ic('back')} Précédent</button>` : '<span></span>'}
+      ${next ? `<button class="btn green" data-go="guide/${sec.id}/${next.id}">Suivant ›</button>` : `<button class="btn green" data-go="guide">Retour au guide</button>`}
+    </div>
+  </main>`;
 }
 
 /* ---------- événements ---------- */
