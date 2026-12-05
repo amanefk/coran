@@ -377,3 +377,20 @@ body.hasnav .player{bottom:calc(64px + env(safe-area-inset-bottom));border-radiu
 .gtable table{width:100%;border-collapse:collapse;font-size:14px}
 .gtable th{text-align:left;padding:10px 12px;font-size:12px;color:var(--muted);background:var(--surface2)}
 .gtable td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}
+
+/* signets & vitesse */
+.ibtn.rate{font-size:13px;font-weight:800;letter-spacing:-.02em}
+.rhead .ibtn{width:40px;height:40px}
+.rates{display:flex;flex-wrap:wrap;gap:6px}
+.rates .pill{flex:1 0 auto;justify-content:center;min-width:56px}
+.rates .pill[aria-pressed=true]{background:var(--pink);color:#fff}
+.marks{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:8px;scrollbar-width:none}
+.marks::-webkit-scrollbar{display:none}
+.mk{flex:none;display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:240px}
+.mk-go{display:flex;align-items:center;gap:10px;padding:10px 4px 10px 12px;text-align:start;min-width:0}
+.mk-go span:last-child{min-width:0}
+.mk-go b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-go small{color:var(--muted);font-size:12px;font-weight:600}
+.mk-i{color:var(--pink);display:grid;place-items:center}
+.mk-x{width:34px;height:34px;display:grid;place-items:center;color:var(--muted);flex:none;margin-right:4px;border-radius:10px}
+.mk-x svg.i{width:16px;height:16px}

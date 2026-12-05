@@ -52,7 +52,9 @@ const ICONS = {
   scale: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   guide: '<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5"/>',
-  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  mark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  markF: '<path d="M6 3h12v18l-6-4.5L6 21z" fill="currentColor"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -73,11 +75,12 @@ const urlEA = (r, s, v) => `https://everyayah.com/data/${RECITERS[r].ea}/${pad3(
 const urlIN = (r, s, v) => `https://cdn.islamic.network/quran/audio/128/${RECITERS[r].inet}/${G(s, v)}.mp3`;
 
 /* ---------- état ---------- */
-const DEF = { theme: 'auto', ar: 30, fr: 17, trs: 15, fAr: 'Amiri Quran', fTr: 'Crimson Pro', fFr: 'Lora', cAr: 'auto', cTr: 'auto', cFr: 'auto', translit: false, trans: true, dkTr: true, dkFr: true, reciter: 'alafasy', chain: true };
+const DEF = { theme: 'auto', ar: 30, fr: 17, trs: 15, fAr: 'Amiri Quran', fTr: 'Crimson Pro', fFr: 'Lora', cAr: 'auto', cTr: 'auto', cFr: 'auto', translit: false, trans: true, dkTr: true, dkFr: true, reciter: 'alafasy', chain: true, rate: 1 };
 let S = Object.assign({}, DEF, store.get('settings', {}));
 if (!RECITERS[S.reciter]) S.reciter = DEF.reciter;
 let favs = store.get('favs', {});      // "s:v" -> timestamp
 let notes = store.get('notes', {});    // "s:v" -> {t, d}
+let marks = store.get('marks', {});    // sourate -> {v, t} (un signet par sourate)
 let last = store.get('last', null);    // {s, v}
 let khatms = store.get('khatms', 0);
 let read = new Uint8Array(780);
@@ -306,6 +309,15 @@ const SILENT = (() => { const n = 800, b = new Uint8Array(44 + n), d = new DataV
   w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
   d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44);
   let s = ''; for (const x of b) s += String.fromCharCode(x); return 'data:audio/wav;base64,' + btoa(s); })();
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const rateLbl = r => String(r).replace('.', ',') + '×';
+function applyRate() { const r = S.rate || 1; audio.defaultPlaybackRate = r; if (audio.playbackRate !== r) audio.playbackRate = r; }
+['loadedmetadata', 'play', 'playing'].forEach(ev => audio.addEventListener(ev, applyRate));
+function setRate(r) { S.rate = r; saveS(); applyRate(); renderPlayer(); const rb = $('#ratebtn'); if (rb) rb.textContent = rateLbl(r); }
+function rateSheet() {
+  sheet(`<h3>Vitesse de lecture</h3><div class="sub">S'applique au verset seul comme à la sourate enchaînée.</div>
+  <div class="rates">${RATES.map(r => `<button class="pill" data-rate="${r}" aria-pressed="${(S.rate || 1) === r}">${rateLbl(r)}</button>`).join('')}</div>`);
+}
 let unlocked = false;
 document.addEventListener('pointerdown', () => {
   if (unlocked) return; unlocked = true;
@@ -441,6 +453,7 @@ function renderPlayer() {
     <button class="ibtn" data-a="pprev" aria-label="Verset précédent">${ic('prev')}</button>
     <button class="ibtn pp" data-a="ppp" aria-label="${audio.paused ? 'Lecture' : 'Pause'}">${ic(audio.paused ? 'play' : 'pause')}</button>
     <button class="ibtn" data-a="pnext" aria-label="Verset suivant">${ic('next')}</button>
+    <button class="ibtn rate" data-a="prate" aria-label="Vitesse de lecture">${rateLbl(S.rate || 1)}</button>
     <button class="ibtn" data-a="pclose" aria-label="Fermer le lecteur">${ic('close')}</button></div>`;
 }
 $('#player').addEventListener('click', e => {
@@ -448,6 +461,7 @@ $('#player').addEventListener('click', e => {
   if (a === 'ppp') { if (audio.paused) { if (P.on) audio.play(); else playVerse(P.s, P.v, P.chain); } else audio.pause(); }
   if (a === 'pnext') step(1);
   if (a === 'pprev') step(-1);
+  if (a === 'prate') rateSheet();
   if (a === 'pchain') { P.chain = !P.chain; S.chain = P.chain; saveS(); renderPlayer(); }
   if (a === 'pclose') { audio.pause(); P.on = false; P.s = 0; renderPlayer(); highlight(); }
 });
@@ -495,6 +509,7 @@ function renderHome() {
       <button class="btn" data-a="resume">${ic('play')} Reprendre</button></div>`
       : `<div class="card hero"><div><div class="k">Bienvenue</div><div class="t">Commence par Al-Faatiha</div><div class="s">Ta position sera mémorisée automatiquement.</div></div>
       <button class="btn" data-go="s/1">Lire</button></div>`}
+    ${marksHTML()}
     <div class="card khatm">
       <div class="ring">${ring(p)}<div><b>${Math.floor(p * 100)}%</b><small>khatm</small></div></div>
       <div class="txt"><b>${tr.toLocaleString('fr-FR')} versets lus sur 6 236</b><span>${juzDone} juz terminé${juzDone > 1 ? 's' : ''} sur 30</span></div>
@@ -507,6 +522,14 @@ function renderHome() {
     <div id="tabc"></div>
   </main>`;
   renderTab();
+}
+function marksHTML() {
+  const L = Object.entries(marks).map(([s, m]) => ({ s: +s, ...m })).sort((a, b) => b.t - a.t);
+  if (!L.length) return '';
+  return `<div class="sec">Mes signets</div><div class="marks">${L.map(m => `<div class="mk">
+    <button class="mk-go" data-go="s/${m.s}/${m.v}"><span class="mk-i">${ic('markF')}</span>
+      <span><b>${esc(SUR[m.s - 1].name)}</b><small>Verset ${m.v} / ${SUR[m.s - 1].v}</small></span></button>
+    <button class="mk-x" data-a="mdel" data-s="${m.s}" aria-label="Supprimer le signet ${esc(SUR[m.s - 1].name)}">${ic('close')}</button></div>`).join('')}</div>`;
 }
 function renderTab() {
   const el = $('#tabc'); if (!el) return;
@@ -557,6 +580,8 @@ async function renderReader(s, v) {
   <header class="top zel sticky rhead"><div class="row">
     <button class="ibtn" data-go="" aria-label="Retour">${ic('back')}</button>
     <div class="mid"><b>${esc(su.name)}</b><span id="pos">${esc(su.fr)}</span></div>
+    <button class="ibtn" id="markbtn" data-a="mark" aria-label="Placer un signet">${ic(marks[s] ? 'markF' : 'mark')}</button>
+    <button class="ibtn rate" id="ratebtn" data-a="rate" aria-label="Vitesse de lecture">${rateLbl(S.rate || 1)}</button>
     <button class="ibtn" data-a="playfrom" aria-label="Écouter la sourate">${ic('play')}</button>
     <button class="ibtn" data-a="settings" aria-label="Réglages">${ic('gear')}</button>
   </div></header>
@@ -596,6 +621,7 @@ function verseHTML(s, v, t) {
     <div class="ayah-top"><span class="star"><span>${v}</span></span>
       ${S.translit ? '' : show('tr', 'Phonétique')}${S.trans ? '' : show('fr', 'Traduction')}<span class="sp"></span>
       ${!S.translit && !S.trans ? snd : ''}
+      ${marks[s]?.v === v ? `<span class="flag" title="Signet">${ic('markF')}</span>` : ''}
       ${favs[k] ? `<span class="flag" title="Favori">${ic('heartF')}</span>` : ''}
       ${n ? `<span class="flag" title="Note">${ic('note')}</span>` : ''}
       <button class="ibtn" data-a="verse" aria-label="Actions du verset ${v}">${ic('more')}</button></div>
@@ -631,7 +657,8 @@ function observe(s) {
 }
 function topVerse() {
   const els = document.querySelectorAll('.ayah');
-  for (const e of els) if (e.getBoundingClientRect().bottom > 90) return +e.dataset.v;
+  const hb = ($('.rhead')?.getBoundingClientRect().bottom || 80) + 60; // verset réellement visible sous l'en-tête
+  for (const e of els) if (e.getBoundingClientRect().bottom > hb) return +e.dataset.v;
   return 1;
 }
 
@@ -668,6 +695,7 @@ function verseSheet(s, v) {
   <div class="acts">
     <button class="act" data-a="vplay1" data-s="${s}" data-v="${v}">${ic('play')} Écouter ce verset</button>
     <button class="act" data-a="vplayc" data-s="${s}" data-v="${v}">${ic('chain')} Écouter à partir d'ici</button>
+    <button class="act" data-a="${marks[s]?.v === v ? 'mdel' : 'vmark'}" data-s="${s}" data-v="${v}">${ic(marks[s]?.v === v ? 'markF' : 'mark')} ${marks[s]?.v === v ? 'Retirer le signet' : 'Placer le signet ici'}</button>
     <button class="act" data-a="vfav" data-s="${s}" data-v="${v}">${ic(favs[k] ? 'heartF' : 'heart')} ${favs[k] ? 'Retirer des favoris' : 'Ajouter aux favoris'}</button>
     <button class="act" data-a="vnote" data-s="${s}" data-v="${v}">${ic('note')} ${notes[k] ? 'Modifier la note' : 'Ajouter une note'}</button>
     <button class="act" data-a="vcopy" data-s="${s}" data-v="${v}">${ic('copy')} Copier le verset</button>
@@ -708,11 +736,13 @@ async function renderSettings() {
     <div class="card set"><div role="radiogroup">
       ${Object.entries(RECITERS).filter(([k, r]) => !r.onlyFull || (qdcMap && qdcMap[k] != null)).map(([k, r]) => `<button class="rad" role="radio" data-rec="${k}" aria-checked="${S.reciter === k}"><i></i>${esc(r.name)}</button>`).join('')}
     </div></div>
+    <div class="sec">Vitesse de lecture</div>
+    <div class="card set"><div class="rates">${RATES.map(r => `<button class="pill" data-rate="${r}" aria-pressed="${(S.rate || 1) === r}">${rateLbl(r)}</button>`).join('')}</div></div>
     <div class="sec">Audio téléchargé</div>
     <div class="card set"><div id="dls"><span class="muted">Chargement…</span></div></div>
     <div class="sec">Mes données</div>
     <div class="card set">
-      <div><div class="muted">Favoris, notes, progression et réglages restent sur ce téléphone. Exporte-les de temps en temps pour ne rien perdre.</div>
+      <div><div class="muted">Signets, favoris, notes, progression et réglages restent sur ce téléphone. Exporte-les de temps en temps pour ne rien perdre.</div>
       <div class="row2"><button class="btn ghost" data-a="export">${ic('dl')} Exporter</button>
       <label class="btn ghost" style="cursor:pointer">Importer<input type="file" id="imp" accept="application/json,.json" hidden></label></div></div>
       <div><div class="lbl"><span>Progression du khatm<br><small>${totalRead().toLocaleString('fr-FR')} versets lus · ${khatms} khatm${khatms > 1 ? 's' : ''} terminé${khatms > 1 ? 's' : ''}</small></span>
@@ -742,7 +772,7 @@ async function renderDls() {
   }).join('');
 }
 function exportData() {
-  const data = { app: 'mon-coran', version: 1, date: new Date().toISOString(), settings: S, favs, notes, last, khatms, read: store.get('read', '') };
+  const data = { app: 'mon-coran', version: 1, date: new Date().toISOString(), settings: S, favs, notes, marks, last, khatms, read: store.get('read', '') };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const name = `mon-coran-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([blob], name, { type: 'application/json' });
@@ -754,8 +784,8 @@ async function importData(f) {
   try {
     const d = JSON.parse(await f.text());
     if (d.app !== 'mon-coran') throw 0;
-    S = Object.assign({}, DEF, d.settings || {}); favs = d.favs || {}; notes = d.notes || {}; last = d.last || null; khatms = d.khatms || 0;
-    store.set('settings', S); store.set('favs', favs); store.set('notes', notes); store.set('last', last); store.set('khatms', khatms); store.set('read', d.read || '');
+    S = Object.assign({}, DEF, d.settings || {}); favs = d.favs || {}; notes = d.notes || {}; marks = d.marks || {}; last = d.last || null; khatms = d.khatms || 0;
+    store.set('settings', S); store.set('favs', favs); store.set('notes', notes); store.set('marks', marks); store.set('last', last); store.set('khatms', khatms); store.set('read', d.read || '');
     location.reload();
   } catch { toast('Fichier de sauvegarde invalide'); }
 }
@@ -1353,6 +1383,8 @@ document.addEventListener('click', async e => {
   if (th) { S.theme = th.dataset.themeSet; saveS(); const y = window.scrollY; renderSettings(); window.scrollTo(0, y); return; }
   const rc = e.target.closest('[data-rec]');
   if (rc) { S.reciter = rc.dataset.rec; saveS(); document.querySelectorAll('[data-rec]').forEach(b => b.setAttribute('aria-checked', b === rc)); if (P.s) renderPlayer(); return; }
+  const rt = e.target.closest('[data-rate]');
+  if (rt) { setRate(+rt.dataset.rate); document.querySelectorAll('[data-rate]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.rate === S.rate)); if (rt.closest('.sheet')) setTimeout(closeSheet, 180); return; }
   const b = e.target.closest('[data-a]'); if (!b || b.closest('#player')) return;
   const a = b.dataset.a, s = +b.dataset.s, v = +b.dataset.v;
   switch (a) {
@@ -1379,6 +1411,14 @@ document.addEventListener('click', async e => {
     case 'vplayc': closeSheet(); return playVerse(s, v, true);
     case 'vfav': { const k = s + ':' + v; if (favs[k]) delete favs[k]; else favs[k] = Date.now(); store.set('favs', favs); closeSheet(); toast(favs[k] ? 'Ajouté aux favoris' : 'Retiré des favoris'); return refreshVerse(s, v); }
     case 'vnote': return noteSheet(s, v);
+    case 'rate': return rateSheet();
+    case 'mark': return setMark(cur.s, topVerse());
+    case 'vmark': closeSheet(); return setMark(s, v);
+    case 'mdel': {
+      const old = marks[s]?.v; delete marks[s]; store.set('marks', marks); closeSheet(); toast('Signet retiré');
+      if (cur.view === 'home') return renderHome();
+      updMarkBtn(); if (old) refreshVerse(s, old); return;
+    }
     case 'nsave': { const k = s + ':' + v, t = $('#nt').value.trim(); if (t) notes[k] = { t, d: Date.now() }; else delete notes[k]; store.set('notes', notes); closeSheet(); toast('Note enregistrée'); return refreshVerse(s, v); }
     case 'ndel': delete notes[s + ':' + v]; store.set('notes', notes); closeSheet(); toast('Note supprimée'); return refreshVerse(s, v);
     case 'vcopy': {
@@ -1429,6 +1469,15 @@ document.addEventListener('change', e => {
   if (e.target.id === 'imp' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+function updMarkBtn() { const mb = $('#markbtn'); if (mb) mb.innerHTML = ic(marks[cur.s] ? 'markF' : 'mark'); }
+function setMark(s, v) {
+  const old = marks[s]?.v;
+  marks[s] = { v, t: Date.now() }; store.set('marks', marks);
+  toast(`Signet placé · ${SUR[s - 1].name} ${v}`);
+  updMarkBtn();
+  if (old && old !== v) refreshVerse(s, old);
+  refreshVerse(s, v);
+}
 let navCount = 0;
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 window.addEventListener('hashchange', () => { navCount++; route(); });
