@@ -10,6 +10,7 @@ Web app installable (PWA) pour lire le Coran en arabe et en français, avec la r
 - Audio : écoute d'un seul verset ou des versets à la suite, 5 récitateurs, téléchargement par sourate pour l'écoute hors ligne, vitesse de lecture réglable (0,5× à 2×)
 - Reprise automatique, signets (un par sourate, accessibles depuis l'accueil), favoris, notes, progression du khatm
 - Thème clair, sombre ou automatique, taille du texte arabe et du français réglable séparément
+- Synchronisation entre appareils (compte Supabase, table `coran_sync`) : signets, favoris, notes, progression, position, compteurs ; l'affichage reste propre à chaque appareil
 - Export et import des données (favoris, notes, progression)
 - Dhikr : 108 invocations en 9 catégories (matin, soir, après la prière, sommeil, réveil, louanges, invocations du Coran, quotidien, moments difficiles), en arabe, phonétique et français, avec source et compteur par invocation (remis à zéro chaque jour)
 - Compteur libre (chapelet numérique) : objectif 33, 99, 100 ou sans limite, total cumulé

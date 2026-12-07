@@ -6,8 +6,27 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const pad3 = n => String(n).padStart(3, '0');
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cq.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('cq.' + k, JSON.stringify(v)); } catch {} }
+  set(k, v) {
+    if (SYNC_KEYS.has(k) && !Sy.applying) syncTrack(k, v);
+    try { localStorage.setItem('cq.' + k, JSON.stringify(v)); } catch {}
+    if (SYNC_KEYS.has(k) && !Sy.applying) syncSoon();
+  }
 };
+/* ---------- synchronisation (état) ---------- */
+const SYNC_KEYS = new Set(['favs', 'notes', 'marks', 'last', 'khatms', 'read', 'settings', 'tb', 'dk']);
+const SYNC_SET = ['reciter', 'rate', 'chain', 'pmethod']; // réglages partagés ; l'affichage reste propre à chaque appareil
+const Sy = { applying: false, timer: null, busy: false, again: false, err: '' };
+function syncTrack(k, v) {
+  // marque les suppressions (pour qu'elles se propagent) et horodate les changements
+  if (k === 'favs' || k === 'notes' || k === 'marks') {
+    const old = store.get(k, {}) || {}, tomb = store.get('tomb', {}), now = Date.now();
+    let ch = false;
+    for (const x in old) if (!(x in v)) { tomb[k + '|' + x] = now; ch = true; }
+    if (ch) localStorage.setItem('cq.tomb', JSON.stringify(tomb));
+  } else if (k === 'read') { if (!v) localStorage.setItem('cq.rs', JSON.stringify(Date.now())); }
+  else if (k === 'last' || k === 'tb') { if (v) v.u = Date.now(); }
+  else if (k === 'settings') { const old = store.get('settings', {}) || {}; if (SYNC_SET.some(f => old[f] !== v[f])) v.su = Date.now(); }
+}
 const ICONS = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -651,7 +670,7 @@ function observe(s) {
     const p = posOf(su.g + top);
     const pe = $('#pos'); if (pe) pe.textContent = `Juz ${p.juz} · ${rubLabel(p.rub)}`;
     clearTimeout(lastSaveT);
-    lastSaveT = setTimeout(() => { last = { s, v: top }; store.set('last', last); }, 400);
+    lastSaveT = setTimeout(() => { if (last && last.s === s && last.v === top) return; last = { s, v: top }; store.set('last', last); }, 400);
   }, { rootMargin: '-80px 0px -55% 0px' });
   document.querySelectorAll('.ayah').forEach(a => io.observe(a));
 }
@@ -710,6 +729,131 @@ function noteSheet(s, v) {
   setTimeout(() => $('#nt')?.focus(), 250);
 }
 
+/* ---------- synchronisation (Supabase) ---------- */
+const SB_URL = 'https://zqosxqaswotfjdfqbhqr.supabase.co';
+const SB_KEY = 'sb_publishable_7wsHRQoe6ZsL8qkoExwIzw_8TUUjGlu';
+var auth = store.get('auth', null); // {at, rt, exp, email, uid}
+async function sbAuth(grant, body) {
+  const r = await fetch(`${SB_URL}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error_description || d.msg || d.error || 'auth'); e.status = r.status; throw e; }
+  auth = { at: d.access_token, rt: d.refresh_token, exp: Date.now() + (d.expires_in - 60) * 1000, email: d.user?.email || auth?.email, uid: d.user?.id || auth?.uid };
+  store.set('auth', auth); return auth;
+}
+async function sbToken() {
+  if (!auth) throw new Error('noauth');
+  if (Date.now() < auth.exp) return auth.at;
+  try { await sbAuth('refresh_token', { refresh_token: auth.rt }); }
+  catch (e) { if (e.status === 400 || e.status === 401) { auth = null; store.set('auth', null); renderSyncCard(); } throw e; }
+  return auth.at;
+}
+async function sbRest(method, body) {
+  const t = await sbToken();
+  const r = await fetch(`${SB_URL}/rest/v1/coran_sync${method === 'GET' ? '?select=data' : ''}`, {
+    method, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error('rest ' + r.status);
+  return method === 'GET' ? r.json() : null;
+}
+const readB64 = () => { let x = ''; for (const b of read) x += String.fromCharCode(b); return btoa(x); };
+function snapshot() {
+  const set = {}; SYNC_SET.forEach(f => { if (S[f] !== undefined) set[f] = S[f]; }); set.su = S.su || 0;
+  return { v: 1, favs, notes, marks, tomb: store.get('tomb', {}), last, read: readB64(), rs: store.get('rs', 0), khatms, set, tb, dk };
+}
+const tsOf = { favs: x => x || 0, notes: x => x?.d || 0, marks: x => x?.t || 0 };
+function mergeMap(k, a = {}, b = {}, tomb) {
+  const out = {};
+  for (const x of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const va = a[x], vb = b[x], ta = va != null ? tsOf[k](va) : -1, tb2 = vb != null ? tsOf[k](vb) : -1;
+    const v = ta >= tb2 ? va : vb, t = Math.max(ta, tb2);
+    if ((tomb[k + '|' + x] || 0) >= t) continue;
+    out[x] = v;
+  }
+  return out;
+}
+function merge(L, R) {
+  if (!R || !R.v) return L;
+  const tomb = Object.assign({}, R.tomb || {});
+  for (const x in L.tomb) tomb[x] = Math.max(tomb[x] || 0, L.tomb[x]);
+  const old = Date.now() - 120 * 864e5; for (const x in tomb) if (tomb[x] < old) delete tomb[x];
+  const M = { v: 1, tomb };
+  for (const k of ['favs', 'notes', 'marks']) M[k] = mergeMap(k, L[k], R[k], tomb);
+  M.last = (R.last?.u || 0) > (L.last?.u || 0) ? R.last : L.last;
+  const lrs = L.rs || 0, rrs = R.rs || 0;
+  if (rrs > lrs) { M.read = R.read || ''; M.rs = rrs; M.khatms = R.khatms || 0; }
+  else if (lrs > rrs) { M.read = L.read; M.rs = lrs; M.khatms = L.khatms; }
+  else {
+    const a = atob(L.read || ''), b = atob(R.read || ''); let x = '';
+    for (let i = 0; i < 780; i++) x += String.fromCharCode((a.charCodeAt(i) || 0) | (b.charCodeAt(i) || 0));
+    M.read = btoa(x); M.rs = lrs; M.khatms = Math.max(L.khatms || 0, R.khatms || 0);
+  }
+  M.set = (R.set?.su || 0) > (L.set?.su || 0) ? R.set : L.set;
+  M.tb = (R.tb?.u || 0) > (L.tb?.u || 0) ? R.tb : L.tb;
+  if (L.dk?.d === R.dk?.d && R.dk) { const c = Object.assign({}, R.dk.c); for (const i in L.dk.c) c[i] = Math.max(c[i] || 0, L.dk.c[i]); M.dk = { d: L.dk.d, c }; }
+  else M.dk = R.dk?.d === todayKey() ? R.dk : L.dk;
+  return M;
+}
+function applySnap(M) {
+  const before = JSON.stringify(snapshot());
+  Sy.applying = true;
+  try {
+    favs = M.favs; notes = M.notes; marks = M.marks; last = M.last; khatms = M.khatms;
+    store.set('favs', favs); store.set('notes', notes); store.set('marks', marks); store.set('last', last); store.set('khatms', khatms);
+    store.set('tomb', M.tomb); store.set('rs', M.rs || 0);
+    read = new Uint8Array(780); const r = atob(M.read || ''); for (let i = 0; i < r.length && i < 780; i++) read[i] = r.charCodeAt(i);
+    store.set('read', M.read || '');
+    if (M.set) { SYNC_SET.forEach(f => { if (M.set[f] !== undefined) S[f] = M.set[f]; }); S.su = M.set.su || 0; store.set('settings', S); applySettings(); P.chain = S.chain; if (typeof applyRate === 'function') applyRate(); }
+    if (M.tb) { tb = M.tb; store.set('tb', tb); }
+    if (M.dk) { dk = M.dk; store.set('dk', dk); }
+  } finally { Sy.applying = false; }
+  return before !== JSON.stringify(snapshot());
+}
+function refreshAfterSync() {
+  if (cur.view === 'home') { const y = window.scrollY; renderHome(); window.scrollTo(0, y); }
+  else if (cur.view === 'reader') { updMarkBtn(); document.querySelectorAll('.ayah').forEach(a => refreshVerse(cur.s, +a.dataset.v)); }
+}
+async function syncNow(manual) {
+  if (!auth) return;
+  if (Sy.busy) { Sy.again = true; return; }
+  Sy.busy = true; clearTimeout(Sy.timer); renderSyncCard();
+  try {
+    const rows = await sbRest('GET');
+    const L = snapshot(), M = merge(L, rows[0]?.data);
+    if (applySnap(M)) refreshAfterSync();
+    await sbRest('POST', { data: snapshot(), updated_at: new Date().toISOString() });
+    Sy.err = ''; store.set('synced', Date.now());
+    if (manual) toast('Synchronisé');
+  } catch (e) {
+    Sy.err = e.message === 'noauth' ? '' : (navigator.onLine ? 'Synchro impossible pour le moment' : 'Hors ligne');
+    if (manual && Sy.err) toast(Sy.err);
+  } finally {
+    Sy.busy = false; renderSyncCard();
+    if (Sy.again) { Sy.again = false; syncSoon(); }
+  }
+}
+function syncSoon() { if (!auth) return; clearTimeout(Sy.timer); Sy.timer = setTimeout(() => syncNow(false), 2500); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(false); else if (Sy.timer) { clearTimeout(Sy.timer); syncNow(false); } });
+window.addEventListener('online', () => syncNow(false));
+function syncCardHTML() {
+  if (!auth) return `<div><div class="muted">Connecte-toi avec ton compte (le même que pour tes autres applis) pour retrouver signets, favoris, notes et progression sur l'iPhone et l'iPad.</div>
+    <input class="inp" id="sbmail" type="email" autocomplete="username" inputmode="email" placeholder="E-mail" autocapitalize="off">
+    <input class="inp" id="sbpw" type="password" autocomplete="current-password" placeholder="Mot de passe">
+    <div class="row2"><button class="btn" data-a="sblogin">Se connecter</button></div></div>`;
+  const t = store.get('synced', 0);
+  const when = t ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(t) : 'jamais';
+  return `<div><div class="lbl"><span>Connectée<br><small>${esc(auth.email || '')}</small></span><span class="pill">${Sy.busy ? 'Synchro…' : ic('check') + ' Actif'}</span></div>
+    <div class="muted" style="margin-top:6px">${Sy.err ? esc(Sy.err) + ' · ' : ''}Dernière synchro : ${when}. La taille du texte, les polices et le thème restent propres à chaque appareil.</div>
+    <div class="row2"><button class="btn ghost" data-a="sbout">Se déconnecter</button><button class="btn" data-a="sbsync">Synchroniser</button></div></div>`;
+}
+function renderSyncCard() { const el = $('#synccard'); if (el) el.innerHTML = syncCardHTML(); }
+async function sbLogin() {
+  const email = $('#sbmail').value.trim(), password = $('#sbpw').value;
+  if (!email || !password) return toast('E-mail et mot de passe requis');
+  try { await sbAuth('password', { email, password }); }
+  catch (e) { return toast(e.status === 400 ? 'E-mail ou mot de passe incorrect' : 'Connexion impossible'); }
+  toast('Connectée'); renderSyncCard(); syncNow(true);
+}
+
 /* ---------- réglages ---------- */
 async function renderSettings() {
   cur = { view: 'settings', s: 0 };
@@ -718,6 +862,8 @@ async function renderSettings() {
     <button class="ibtn" data-a="back" aria-label="Retour">${ic('back')}</button>
     <h1 style="text-align:center">Réglages</h1><span class="ibtn"></span></div></header>
   <main>
+    <div class="sec">Synchronisation</div>
+    <div class="card set" id="synccard">${syncCardHTML()}</div>
     <div class="sec">Apparence</div>
     <div class="card set">
       <div><div class="lbl">Thème</div><div class="seg">
@@ -1427,6 +1573,9 @@ document.addEventListener('click', async e => {
       return closeSheet();
     }
     case 'export': return exportData();
+    case 'sblogin': return sbLogin();
+    case 'sbsync': return syncNow(true);
+    case 'sbout': auth = null; store.set('auth', null); toast('Déconnectée (les données restent sur cet appareil)'); return renderSyncCard();
     case 'dk-hide-tr': case 'dk-show-tr': case 'dk-hide-fr': case 'dk-show-fr': {
       const card = b.closest('.dk'), y = card ? card.getBoundingClientRect().top : 0, id = card?.id;
       if (a.endsWith('tr')) S.dkTr = a.includes('show'); else S.dkFr = a.includes('show');
@@ -1490,6 +1639,7 @@ window.addEventListener('hashchange', () => { navCount++; route(); });
     META = await (await fetch('data/meta.json')).json();
     SUR = META.surahs; JUZ = META.juz; RUB = META.rub;
     route();
+    syncNow(false);
   } catch {
     $('#app').innerHTML = '<div class="empty" style="padding-top:30vh">Impossible de charger les données.<br>Ouvre l’app une première fois avec une connexion.</div>';
   }

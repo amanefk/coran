@@ -394,3 +394,4 @@ body.hasnav .player{bottom:calc(64px + env(safe-area-inset-bottom));border-radiu
 .mk-i{color:var(--pink);display:grid;place-items:center}
 .mk-x{width:34px;height:34px;display:grid;place-items:center;color:var(--muted);flex:none;margin-right:4px;border-radius:10px}
 .mk-x svg.i{width:16px;height:16px}
+.inp{width:100%;min-height:46px;margin-top:8px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px}
